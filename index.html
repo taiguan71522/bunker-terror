@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-  <title>Bunker Terror 3D - Mobile Survival Horror</title>
+  <title>Bunker Terror 3D - Mobile & Gamepad Survival Horror</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
@@ -74,10 +74,16 @@
         </div>
       </div>
 
-      <div class="bg-black/60 border border-amber-900/50 p-3 rounded backdrop-blur-sm text-right">
-        <div class="text-xs text-amber-500 font-bold tracking-widest uppercase mb-1">Batería Linterna</div>
-        <div class="w-36 bg-gray-900 h-3 rounded-full overflow-hidden border border-amber-900/30 ml-auto">
-          <div id="battery-bar" class="bg-amber-400 h-full w-full transition-all duration-300"></div>
+      <!-- Status Indicators -->
+      <div class="flex gap-2 items-center">
+        <div id="gamepad-badge" class="hidden bg-blue-900/40 border border-blue-500/50 text-blue-300 text-[10px] px-2 py-1 rounded backdrop-blur-sm font-sans flex items-center gap-1">
+          <span class="w-2 h-2 rounded-full bg-blue-400 animate-pulse"></span> MANDO CONECTADO
+        </div>
+        <div class="bg-black/60 border border-amber-900/50 p-3 rounded backdrop-blur-sm text-right">
+          <div class="text-xs text-amber-500 font-bold tracking-widest uppercase mb-1">Batería Linterna</div>
+          <div class="w-36 bg-gray-900 h-3 rounded-full overflow-hidden border border-amber-900/30 ml-auto">
+            <div id="battery-bar" class="bg-amber-400 h-full w-full transition-all duration-300"></div>
+          </div>
         </div>
       </div>
     </div>
@@ -98,7 +104,13 @@
       </div>
 
       <!-- Action Buttons (Right side) -->
-      <div class="flex gap-3 touch-area">
+      <div class="flex gap-3 touch-area items-center">
+        <button id="btn-crouch" class="w-12 h-12 bg-gray-900/60 border border-gray-500/50 rounded-full flex items-center justify-center text-gray-300 active:scale-95 transition-transform backdrop-blur-sm text-xs font-bold">
+          CROUCH
+        </button>
+        <button id="btn-jump" class="w-12 h-12 bg-gray-900/60 border border-gray-500/50 rounded-full flex items-center justify-center text-gray-300 active:scale-95 transition-transform backdrop-blur-sm text-xs font-bold">
+          JUMP
+        </button>
         <button id="btn-flashlight" class="w-16 h-16 bg-amber-900/40 border border-amber-500/50 rounded-full flex items-center justify-center text-amber-300 active:scale-95 transition-transform backdrop-blur-sm">
           <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
@@ -119,9 +131,9 @@
       
       <div class="text-xs text-gray-400 text-left bg-gray-950 p-4 rounded border border-gray-800 mb-6 space-y-2">
         <p class="text-red-400 font-bold">Controles:</p>
-        <p>• <span class="text-white">PC:</span> Teclas W, A, S, D para moverte, Mover mouse para mirar.</p>
-        <p>• <span class="text-white">Móvil:</span> Joystick izquierdo para moverte, desliza la derecha para mirar.</p>
-        <p>• Evita la entidad que merodea en las sombras.</p>
+        <p>• <span class="text-white">PC:</span> W, A, S, D para moverte. Arrastra clic izquierdo (360°) para mirar. Espacio: Saltar, C/Ctrl: Agacharse, F: Linterna, Shift: Correr.</p>
+        <p>• <span class="text-white">Móvil:</span> Joystick izquierdo (mover), deslizar en mitad derecha (360° cámara).</p>
+        <p>• <span class="text-white">Mando PS5/Xbox:</span> Stick izq: Caminar, Stick der: Cámara (360°), L3/Btn 10: Correr, Círculo/Btn 1: Agacharse, X/Btn 0: Saltar, Cuadrado/Btn 2: Interactuar/Linterna.</p>
       </div>
 
       <button id="btn-start" class="w-full py-4 bg-red-700 hover:bg-red-600 active:bg-red-800 text-white font-bold rounded tracking-widest transition shadow-[0_0_15px_rgba(255,0,0,0.5)]">
@@ -138,8 +150,17 @@
       position: new THREE.Vector3(0, 1.6, 0),
       rotation: new THREE.Euler(0, 0, 0, 'YXZ'),
       speed: 3.5,
+      crouchSpeedMultiplier: 0.5,
       sprintMultiplier: 1.8,
       isSprinting: false,
+      isCrouching: false,
+      isGrounded: true,
+      verticalVelocity: 0,
+      jumpForce: 4.5,
+      gravity: -12.0,
+      standHeight: 1.6,
+      crouchHeight: 0.9,
+      currentEyeHeight: 1.6,
       health: 100,
       battery: 100,
       flashlightOn: true
@@ -147,9 +168,33 @@
     let monster;
     let clock = new THREE.Clock();
     let moveState = { forward: 0, right: 0 };
+    let joystickMoveState = { forward: 0, right: 0 };
     let touchLookId = null;
     let lastTouchX = 0, lastTouchY = 0;
     let walls = [];
+
+    // Gamepad state handling
+    let lgGamepadData = {
+      axes: [0, 0, 0, 0],
+      buttons: []
+    };
+    let prevGamepadButtons = {};
+
+    // Listen for LG_GAMEPAD_STATE window messages or custom events
+    window.addEventListener('message', (event) => {
+      if (event.data && (event.data.type === 'LG_GAMEPAD_STATE' || event.data.event === 'LG_GAMEPAD_STATE')) {
+        const payload = event.data.payload || event.data.data || event.data;
+        if (payload.axes) lgGamepadData.axes = payload.axes;
+        if (payload.buttons) lgGamepadData.buttons = payload.buttons;
+      }
+    });
+
+    window.addEventListener('LG_GAMEPAD_STATE', (event) => {
+      if (event.detail) {
+        if (event.detail.axes) lgGamepadData.axes = event.detail.axes;
+        if (event.detail.buttons) lgGamepadData.buttons = event.detail.buttons;
+      }
+    });
 
     // --- Procedural Textures ---
     function createWallTexture() {
@@ -216,7 +261,7 @@
 
       // 2. Camera Setup
       camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 100);
-      camera.position.set(0, 1.6, 0);
+      camera.position.set(0, player.currentEyeHeight, 0);
       scene.add(camera);
 
       // 3. Renderer Setup
@@ -227,8 +272,7 @@
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       container.appendChild(renderer.domElement);
 
-      // 4. Lighting Setup (Crucial visibility fix)
-      // Ambient Light 0.6 as requested
+      // 4. Lighting Setup
       ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
       scene.add(ambientLight);
 
@@ -285,9 +329,7 @@
       ceiling.rotation.x = Math.PI / 2;
       scene.add(ceiling);
 
-      // Corridor Layout (Walls array for simple collision)
-      const wallGeom = new THREE.BoxGeometry(1, 3.5, 1);
-      
+      // Corridor Layout
       const mapLayout = [
         "11111111111111111111",
         "10000010000000000001",
@@ -332,7 +374,6 @@
     }
 
     function buildMonster() {
-      // Dark creepy slender creature
       const monsterGroup = new THREE.Group();
       
       const bodyMat = new THREE.MeshBasicMaterial({ color: 0x020202 });
@@ -365,7 +406,28 @@
       monster = monsterGroup;
     }
 
-    // --- Input & Touch Handler ---
+    // --- Actions ---
+    function playerJump() {
+      if (player.isGrounded) {
+        player.verticalVelocity = player.jumpForce;
+        player.isGrounded = false;
+      }
+    }
+
+    function toggleCrouch() {
+      player.isCrouching = !player.isCrouching;
+    }
+
+    function interactAction() {
+      toggleFlashlight();
+    }
+
+    function toggleFlashlight() {
+      player.flashlightOn = !player.flashlightOn;
+      flashlight.visible = player.flashlightOn;
+    }
+
+    // --- Input & Controls Handler ---
     function setupInputHandlers() {
       // Keyboard
       const onKeyDown = (e) => {
@@ -374,8 +436,10 @@
           case 'KeyS': case 'ArrowDown': moveState.forward = -1; break;
           case 'KeyA': case 'ArrowLeft': moveState.right = -1; break;
           case 'KeyD': case 'ArrowRight': moveState.right = 1; break;
-          case 'ShiftLeft': player.isSprinting = true; break;
+          case 'ShiftLeft': case 'ShiftRight': player.isSprinting = true; break;
           case 'KeyF': toggleFlashlight(); break;
+          case 'KeyC': case 'ControlLeft': toggleCrouch(); break;
+          case 'Space': playerJump(); break;
         }
       };
       const onKeyUp = (e) => {
@@ -384,25 +448,30 @@
           case 'KeyS': case 'ArrowDown': if (moveState.forward === -1) moveState.forward = 0; break;
           case 'KeyA': case 'ArrowLeft': if (moveState.right === -1) moveState.right = 0; break;
           case 'KeyD': case 'ArrowRight': if (moveState.right === 1) moveState.right = 0; break;
-          case 'ShiftLeft': player.isSprinting = false; break;
+          case 'ShiftLeft': case 'ShiftRight': player.isSprinting = false; break;
         }
       };
       window.addEventListener('keydown', onKeyDown);
       window.addEventListener('keyup', onKeyUp);
 
-      // Touch / Mouse Rotation Controls
+      // Mouse Look (360° rotation by dragging left click on screen/canvas)
       let isPointerDown = false;
       let prevX = 0, prevY = 0;
 
       const canvasContainer = document.getElementById('canvas-container');
 
-      // Mouse drag look (Desktop fallback)
       canvasContainer.addEventListener('mousedown', (e) => {
-        isPointerDown = true;
-        prevX = e.clientX;
-        prevY = e.clientY;
+        if (e.button === 0) { // Left click drag
+          isPointerDown = true;
+          prevX = e.clientX;
+          prevY = e.clientY;
+        }
       });
-      window.addEventListener('mouseup', () => isPointerDown = false);
+
+      window.addEventListener('mouseup', (e) => {
+        if (e.button === 0) isPointerDown = false;
+      });
+
       window.addEventListener('mousemove', (e) => {
         if (!isPointerDown) return;
         const deltaX = e.clientX - prevX;
@@ -415,7 +484,7 @@
         player.rotation.x = Math.max(-Math.PI / 2.5, Math.min(Math.PI / 2.5, player.rotation.x));
       });
 
-      // Mobile Touch Look (Right side of screen)
+      // Mobile Touch Look (Swiping on right half of screen for 360° look)
       window.addEventListener('touchstart', (e) => {
         for (let touch of e.changedTouches) {
           if (touch.clientX > window.innerWidth / 2 && touchLookId === null) {
@@ -479,8 +548,8 @@
             const knobY = Math.sin(angle) * dist;
             joystickKnob.style.transform = `translate(${knobX}px, ${knobY}px)`;
 
-            moveState.right = knobX / 40;
-            moveState.forward = -knobY / 40;
+            joystickMoveState.right = knobX / 40;
+            joystickMoveState.forward = -knobY / 40;
           }
         }
       });
@@ -490,16 +559,19 @@
           if (touch.identifier === joystickTouchId) {
             joystickTouchId = null;
             joystickKnob.style.transform = 'translate(0px, 0px)';
-            moveState.forward = 0;
-            moveState.right = 0;
+            joystickMoveState.forward = 0;
+            joystickMoveState.right = 0;
           }
         }
       };
       joystickZone.addEventListener('touchend', resetJoystick);
       joystickZone.addEventListener('touchcancel', resetJoystick);
 
-      // Flashlight & Sprint Buttons
+      // Mobile Buttons
       document.getElementById('btn-flashlight').addEventListener('click', toggleFlashlight);
+      document.getElementById('btn-jump').addEventListener('click', playerJump);
+      document.getElementById('btn-crouch').addEventListener('click', toggleCrouch);
+
       const sprintBtn = document.getElementById('btn-sprint');
       sprintBtn.addEventListener('touchstart', (e) => { e.preventDefault(); player.isSprinting = true; });
       sprintBtn.addEventListener('touchend', (e) => { e.preventDefault(); player.isSprinting = false; });
@@ -513,9 +585,98 @@
       });
     }
 
-    function toggleFlashlight() {
-      player.flashlightOn = !player.flashlightOn;
-      flashlight.visible = player.flashlightOn;
+    // Deadzone helper for gamepads
+    function applyDeadzone(val, threshold = 0.15) {
+      if (Math.abs(val) < threshold) return 0;
+      return (val - Math.sign(val) * threshold) / (1 - threshold);
+    }
+
+    // Helper to check button states safely
+    function getButtonState(buttons, index) {
+      if (!buttons) return false;
+      const b = buttons[index];
+      if (typeof b === 'object' && b !== null) return b.pressed;
+      return b === 1.0 || b === true;
+    }
+
+    // Gamepad Polling Function
+    function processGamepadInput(delta) {
+      const gamepads = navigator.getGamepads ? navigator.getGamepads() : [];
+      let activeGamepad = null;
+
+      for (let i = 0; i < gamepads.length; i++) {
+        if (gamepads[i] && gamepads[i].connected) {
+          activeGamepad = gamepads[i];
+          break;
+        }
+      }
+
+      const badge = document.getElementById('gamepad-badge');
+
+      // Use Gamepad API or LG_GAMEPAD_STATE fallback
+      let axes = [0, 0, 0, 0];
+      let buttons = [];
+
+      if (activeGamepad) {
+        if (badge) badge.classList.remove('hidden');
+        axes = activeGamepad.axes;
+        buttons = activeGamepad.buttons;
+      } else if (lgGamepadData && (lgGamepadData.axes.some(a => a !== 0) || lgGamepadData.buttons.length > 0)) {
+        if (badge) badge.classList.remove('hidden');
+        axes = lgGamepadData.axes;
+        buttons = lgGamepadData.buttons;
+      } else {
+        if (badge) badge.classList.add('hidden');
+        return { forward: 0, right: 0 };
+      }
+
+      // Stick 1 (Axes 0 & 1): Walk with deadzone 0.15
+      const rawAxis0 = axes[0] !== undefined ? axes[0] : 0;
+      const rawAxis1 = axes[1] !== undefined ? axes[1] : 0;
+      const gpRight = applyDeadzone(rawAxis0, 0.15);
+      const gpForward = -applyDeadzone(rawAxis1, 0.15);
+
+      // Stick 2 (Axes 2 & 3): Camera Rotation (360°)
+      const rawAxis2 = axes[2] !== undefined ? axes[2] : 0;
+      const rawAxis3 = axes[3] !== undefined ? axes[3] : 0;
+      const camTurnX = applyDeadzone(rawAxis2, 0.15);
+      const camTurnY = applyDeadzone(rawAxis3, 0.15);
+
+      if (camTurnX !== 0 || camTurnY !== 0) {
+        const turnSpeed = 2.2;
+        player.rotation.y -= camTurnX * turnSpeed * delta;
+        player.rotation.x -= camTurnY * turnSpeed * delta;
+        player.rotation.x = Math.max(-Math.PI / 2.5, Math.min(Math.PI / 2.5, player.rotation.x));
+      }
+
+      // Button mappings
+      // Button 10: L3 / Sprint
+      const sprintPressed = getButtonState(buttons, 10);
+      if (sprintPressed) player.isSprinting = true;
+
+      // Single trigger button events (Jump, Crouch, Interact)
+      const btn0 = getButtonState(buttons, 0); // X / Cross -> Jump
+      if (btn0 && !prevGamepadButtons[0]) {
+        playerJump();
+      }
+
+      const btn1 = getButtonState(buttons, 1); // Circle / B -> Crouch
+      if (btn1 && !prevGamepadButtons[1]) {
+        toggleCrouch();
+      }
+
+      const btn2 = getButtonState(buttons, 2); // Square / X -> Interact
+      if (btn2 && !prevGamepadButtons[2]) {
+        interactAction();
+      }
+
+      // Store current button states for next frame diff
+      prevGamepadButtons[0] = btn0;
+      prevGamepadButtons[1] = btn1;
+      prevGamepadButtons[2] = btn2;
+      prevGamepadButtons[10] = sprintPressed;
+
+      return { forward: gpForward, right: gpRight };
     }
 
     function onWindowResize() {
@@ -530,26 +691,60 @@
 
       const delta = clock.getDelta();
 
-      // Update Player Rotation
+      // Poll Gamepad
+      const gamepadMove = processGamepadInput(delta);
+
+      // Combine input sources
+      let finalForward = moveState.forward + joystickMoveState.forward + gamepadMove.forward;
+      let finalRight = moveState.right + joystickMoveState.right + gamepadMove.right;
+
+      // Clamp movement range
+      finalForward = Math.max(-1, Math.min(1, finalForward));
+      finalRight = Math.max(-1, Math.min(1, finalRight));
+
+      // Camera Height Smoothness (Crouch handling)
+      const targetHeight = player.isCrouching ? player.crouchHeight : player.standHeight;
+      player.currentEyeHeight += (targetHeight - player.currentEyeHeight) * 10 * delta;
+
+      // Vertical Physics (Jumping / Gravity)
+      player.verticalVelocity += player.gravity * delta;
+      player.position.y += player.verticalVelocity * delta;
+
+      if (player.position.y <= 0) {
+        player.position.y = 0;
+        player.verticalVelocity = 0;
+        player.isGrounded = true;
+      }
+
+      // Update Camera Rotation & Position
       camera.quaternion.setFromEuler(player.rotation);
 
-      // Calculate Player Movement Vector
-      const actualSpeed = player.speed * (player.isSprinting ? player.sprintMultiplier : 1.0) * delta;
+      // Calculate Player Speed
+      let speed = player.speed;
+      if (player.isCrouching) speed *= player.crouchSpeedMultiplier;
+      else if (player.isSprinting) speed *= player.sprintMultiplier;
+
+      const actualSpeed = speed * delta;
       
       const moveVector = new THREE.Vector3();
-      if (moveState.forward !== 0 || moveState.right !== 0) {
+      if (finalForward !== 0 || finalRight !== 0) {
         const forwardDir = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), player.rotation.y);
         const rightDir = new THREE.Vector3(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), player.rotation.y);
         
-        moveVector.addScaledVector(forwardDir, moveState.forward);
-        moveVector.addScaledVector(rightDir, moveState.right);
+        moveVector.addScaledVector(forwardDir, finalForward);
+        moveVector.addScaledVector(rightDir, finalRight);
         moveVector.normalize().multiplyScalar(actualSpeed);
       }
 
-      // Apply Movement & Collision check
+      // Apply Movement & Wall Collision check
       const nextPos = camera.position.clone().add(moveVector);
+      nextPos.y = player.position.y + player.currentEyeHeight; // Integrate jump/crouch height
+
       let canMove = true;
-      const playerBox = new THREE.Box3().setFromCenterAndSize(nextPos, new THREE.Vector3(0.6, 1.8, 0.6));
+      const playerBox = new THREE.Box3().setFromCenterAndSize(
+        new THREE.Vector3(nextPos.x, player.position.y + 0.9, nextPos.z), 
+        new THREE.Vector3(0.6, 1.8, 0.6)
+      );
 
       for (let wallBox of walls) {
         if (playerBox.intersectsBox(wallBox)) {
@@ -559,8 +754,16 @@
       }
 
       if (canMove) {
-        camera.position.copy(nextPos);
-        camera.position.y = 1.6 + Math.sin(clock.getElapsedTime() * (player.isSprinting ? 12 : 6)) * 0.03; // Head bob
+        camera.position.x = nextPos.x;
+        camera.position.z = nextPos.z;
+      }
+      camera.position.y = nextPos.y;
+
+      // Head bobbing effect when grounded & moving
+      if (canMove && (finalForward !== 0 || finalRight !== 0) && player.isGrounded) {
+        const bobFreq = player.isSprinting ? 12 : (player.isCrouching ? 4 : 6);
+        const bobAmp = player.isCrouching ? 0.015 : 0.03;
+        camera.position.y += Math.sin(clock.getElapsedTime() * bobFreq) * bobAmp;
       }
 
       // Update Battery Drain
@@ -592,7 +795,8 @@
           if (player.health <= 0) {
             alert('¡HAS SIDO ATRAPADO EN LAS SOMBRAS!');
             player.health = 100;
-            camera.position.set(0, 1.6, 0);
+            player.position.set(0, 0, 0);
+            camera.position.set(0, player.standHeight, 0);
             monster.position.set(0, 0, -12);
           }
         }
