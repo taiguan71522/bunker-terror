@@ -3,10 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-  <title>Bunker Terror 3D - Mobile & Gamepad Survival Horror</title>
+  <title>Bunker Terror 3D - Multi-Floor Survival Horror</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
   <style>
     body, html { 
       margin: 0; 
@@ -63,12 +62,34 @@
   <!-- Damage Effect Overlay -->
   <div id="vignette" class="vignette-damage"></div>
 
+  <!-- Elevator Control UI (Shown when in Elevator) -->
+  <div id="elevator-ui" class="hidden fixed right-6 top-1/2 -translate-y-1/2 bg-black/85 border border-yellow-500/70 p-4 rounded-lg z-40 flex flex-col gap-3 backdrop-blur-md shadow-[0_0_20px_rgba(234,179,8,0.2)]">
+    <div class="text-xs text-yellow-400 font-bold text-center tracking-widest border-b border-yellow-800/50 pb-2">ASCENSOR INDUSTRIAL</div>
+    <div class="grid grid-cols-1 gap-2">
+      <button onclick="callElevator(1)" class="px-4 py-2.5 bg-yellow-950/50 hover:bg-yellow-600/60 border border-yellow-500/50 rounded text-yellow-100 font-bold text-sm transition flex items-center justify-between gap-3">
+        <span>PISO 1</span> <span class="text-[10px] text-yellow-400/70">Oficinas / Acceso</span>
+      </button>
+      <button onclick="callElevator(2)" class="px-4 py-2.5 bg-yellow-950/50 hover:bg-yellow-600/60 border border-yellow-500/50 rounded text-yellow-100 font-bold text-sm transition flex items-center justify-between gap-3">
+        <span>PISO 2</span> <span class="text-[10px] text-yellow-400/70">Vestuarios / Cocina</span>
+      </button>
+      <button onclick="callElevator(3)" class="px-4 py-2.5 bg-yellow-950/50 hover:bg-yellow-600/60 border border-yellow-500/50 rounded text-yellow-100 font-bold text-sm transition flex items-center justify-between gap-3">
+        <span>PISO 3</span> <span class="text-[10px] text-yellow-400/70">Almacén Central</span>
+      </button>
+      <button onclick="callElevator(4)" class="px-4 py-2.5 bg-yellow-950/50 hover:bg-yellow-600/60 border border-yellow-500/50 rounded text-yellow-100 font-bold text-sm transition flex items-center justify-between gap-3">
+        <span>PISO 4</span> <span class="text-[10px] text-yellow-400/70">Control Central</span>
+      </button>
+    </div>
+  </div>
+
   <!-- Game UI / HUD -->
   <div id="hud" class="hud-overlay opacity-0 transition-opacity duration-500">
     <!-- Top Bar -->
     <div class="flex justify-between items-start w-full">
-      <div class="bg-black/60 border border-red-900/50 p-3 rounded backdrop-blur-sm">
-        <div class="text-xs text-red-500 font-bold tracking-widest uppercase mb-1">Estado de Salud</div>
+      <div class="bg-black/70 border border-red-900/60 p-3 rounded backdrop-blur-sm shadow-md">
+        <div class="flex justify-between items-center mb-1 gap-4">
+          <span class="text-xs text-red-500 font-bold tracking-widest uppercase">Salud</span>
+          <span id="floor-display" class="text-xs text-yellow-400 font-bold tracking-widest">PISO 1</span>
+        </div>
         <div class="w-48 bg-gray-900 h-3 rounded-full overflow-hidden border border-red-900/30">
           <div id="health-bar" class="bg-red-600 h-full w-full transition-all duration-300"></div>
         </div>
@@ -76,10 +97,10 @@
 
       <!-- Status Indicators -->
       <div class="flex gap-2 items-center">
-        <div id="gamepad-badge" class="hidden bg-blue-900/40 border border-blue-500/50 text-blue-300 text-[10px] px-2 py-1 rounded backdrop-blur-sm font-sans flex items-center gap-1">
+        <div id="gamepad-badge" class="hidden bg-blue-900/60 border border-blue-500/50 text-blue-300 text-[10px] px-2.5 py-1.5 rounded backdrop-blur-sm font-sans flex items-center gap-1.5">
           <span class="w-2 h-2 rounded-full bg-blue-400 animate-pulse"></span> MANDO CONECTADO
         </div>
-        <div class="bg-black/60 border border-amber-900/50 p-3 rounded backdrop-blur-sm text-right">
+        <div class="bg-black/70 border border-amber-900/60 p-3 rounded backdrop-blur-sm text-right shadow-md">
           <div class="text-xs text-amber-500 font-bold tracking-widest uppercase mb-1">Batería Linterna</div>
           <div class="w-36 bg-gray-900 h-3 rounded-full overflow-hidden border border-amber-900/30 ml-auto">
             <div id="battery-bar" class="bg-amber-400 h-full w-full transition-all duration-300"></div>
@@ -88,12 +109,9 @@
       </div>
     </div>
 
-    <!-- Center Crosshair & Objectives -->
+    <!-- Center Crosshair Only -->
     <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-center pointer-events-none">
-      <div class="w-2 h-2 bg-red-500/80 rounded-full mx-auto mb-2 shadow-[0_0_8px_rgba(255,0,0,0.8)]"></div>
-      <div id="objective-text" class="text-xs text-gray-400 tracking-wider bg-black/40 px-3 py-1 rounded border border-gray-800">
-        Explora el búnker y encuentra la salida
-      </div>
+      <div class="w-1.5 h-1.5 bg-red-500/80 rounded-full mx-auto shadow-[0_0_8px_rgba(255,0,0,0.8)]"></div>
     </div>
 
     <!-- Mobile Controls Overlay -->
@@ -105,18 +123,21 @@
 
       <!-- Action Buttons (Right side) -->
       <div class="flex gap-3 touch-area items-center">
-        <button id="btn-crouch" class="w-12 h-12 bg-gray-900/60 border border-gray-500/50 rounded-full flex items-center justify-center text-gray-300 active:scale-95 transition-transform backdrop-blur-sm text-xs font-bold">
+        <button id="btn-interact" class="w-12 h-12 bg-yellow-900/60 border border-yellow-500/60 rounded-full flex items-center justify-center text-yellow-300 active:scale-95 transition-transform backdrop-blur-sm text-xs font-bold shadow-lg">
+          E
+        </button>
+        <button id="btn-crouch" class="w-12 h-12 bg-gray-900/70 border border-gray-500/60 rounded-full flex items-center justify-center text-gray-300 active:scale-95 transition-transform backdrop-blur-sm text-xs font-bold shadow-lg">
           CROUCH
         </button>
-        <button id="btn-jump" class="w-12 h-12 bg-gray-900/60 border border-gray-500/50 rounded-full flex items-center justify-center text-gray-300 active:scale-95 transition-transform backdrop-blur-sm text-xs font-bold">
+        <button id="btn-jump" class="w-12 h-12 bg-gray-900/70 border border-gray-500/60 rounded-full flex items-center justify-center text-gray-300 active:scale-95 transition-transform backdrop-blur-sm text-xs font-bold shadow-lg">
           JUMP
         </button>
-        <button id="btn-flashlight" class="w-16 h-16 bg-amber-900/40 border border-amber-500/50 rounded-full flex items-center justify-center text-amber-300 active:scale-95 transition-transform backdrop-blur-sm">
-          <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <button id="btn-flashlight" class="w-14 h-14 bg-amber-900/50 border border-amber-500/60 rounded-full flex items-center justify-center text-amber-300 active:scale-95 transition-transform backdrop-blur-sm shadow-lg">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
           </svg>
         </button>
-        <button id="btn-sprint" class="w-16 h-16 bg-red-900/40 border border-red-500/50 rounded-full flex items-center justify-center text-red-300 active:scale-95 transition-transform backdrop-blur-sm">
+        <button id="btn-sprint" class="w-14 h-14 bg-red-900/50 border border-red-500/60 rounded-full flex items-center justify-center text-red-300 active:scale-95 transition-transform backdrop-blur-sm shadow-lg">
           <span class="font-bold text-xs">RUN</span>
         </button>
       </div>
@@ -125,62 +146,71 @@
 
   <!-- Start Screen Overlay -->
   <div id="start-screen" class="fixed inset-0 bg-black/90 z-50 flex flex-col items-center justify-center p-6 text-center backdrop-blur-md">
-    <div class="max-w-md w-full border border-red-900/60 bg-black/80 p-8 rounded-lg shadow-[0_0_50px_rgba(180,0,0,0.3)]">
+    <div class="max-w-md w-full border border-red-900/80 bg-black/85 p-8 rounded-lg shadow-[0_0_50px_rgba(180,0,0,0.4)]">
       <h1 class="text-4xl font-extrabold text-red-600 mb-2 tracking-wider scary-text">BÚNKER TERROR 3D</h1>
-      <p class="text-gray-400 text-sm mb-6">Survival Horror Subterráneo</p>
+      <p class="text-amber-500 text-xs font-bold uppercase tracking-widest mb-4">Modo Constructor / Exploración</p>
       
-      <div class="text-xs text-gray-400 text-left bg-gray-950 p-4 rounded border border-gray-800 mb-6 space-y-2">
+      <div class="text-xs text-gray-300 text-left bg-gray-950/90 p-4 rounded border border-gray-800 mb-6 space-y-2">
         <p class="text-red-400 font-bold">Controles:</p>
-        <p>• <span class="text-white">PC:</span> W, A, S, D para moverte. Arrastra clic izquierdo (360°) para mirar. Espacio: Saltar, C/Ctrl: Agacharse, F: Linterna, Shift: Correr.</p>
-        <p>• <span class="text-white">Móvil:</span> Joystick izquierdo (mover), deslizar en mitad derecha (360° cámara).</p>
-        <p>• <span class="text-white">Mando PS5/Xbox:</span> Stick izq: Caminar, Stick der: Cámara (360°), L3/Btn 10: Correr, Círculo/Btn 1: Agacharse, X/Btn 0: Saltar, Cuadrado/Btn 2: Interactuar/Linterna.</p>
+        <p>• <span class="text-white">PC:</span> WASD (Moverse), Arrastrar Clic Izq (Mirar 360°), E (Interactuar/Ascensor), F (Linterna Potente), C/Ctrl (Agacharse), Shift (Correr).</p>
+        <p>• <span class="text-white">Móvil:</span> Joystick izq (Mover), Deslizar mitad der (Cámara 360°), Botones en pantalla.</p>
+        <p>• <span class="text-white">Mando PS5/Xbox:</span> Stick Izq (Mover), Stick Der (Mirar), Cuadrado/X (Interactuar/Elevador), Círculo/B (Agacharse), X/A (Saltar), L3 (Correr).</p>
       </div>
 
-      <button id="btn-start" class="w-full py-4 bg-red-700 hover:bg-red-600 active:bg-red-800 text-white font-bold rounded tracking-widest transition shadow-[0_0_15px_rgba(255,0,0,0.5)]">
-        ENTRAR AL BÚNKER
+      <button id="btn-start" class="w-full py-4 bg-red-700 hover:bg-red-600 active:bg-red-800 text-white font-bold rounded tracking-widest transition shadow-[0_0_20px_rgba(255,0,0,0.6)]">
+        INICIAR DESCENSO
       </button>
     </div>
   </div>
 
   <script>
+    // --- Configuration Constants ---
+    const FLOOR_HEIGHT = 5.0; // Vertical height between floors
+    const NUM_FLOORS = 4;
+    const FLOOR_Y = [0, -FLOOR_HEIGHT, -FLOOR_HEIGHT * 2, -FLOOR_HEIGHT * 3];
+
     // --- Global Game State ---
     let scene, camera, renderer;
-    let ambientLight, flashlight, cameraTargetLight;
+    let ambientLight, flashlight;
     let player = {
-      position: new THREE.Vector3(0, 1.6, 0),
+      position: new THREE.Vector3(0, 0, 2),
       rotation: new THREE.Euler(0, 0, 0, 'YXZ'),
-      speed: 3.5,
+      speed: 4.2,
       crouchSpeedMultiplier: 0.5,
-      sprintMultiplier: 1.8,
+      sprintMultiplier: 1.75,
       isSprinting: false,
       isCrouching: false,
       isGrounded: true,
       verticalVelocity: 0,
       jumpForce: 4.5,
-      gravity: -12.0,
+      gravity: -13.0,
       standHeight: 1.6,
-      crouchHeight: 0.9,
+      crouchHeight: 0.85,
       currentEyeHeight: 1.6,
       health: 100,
       battery: 100,
-      flashlightOn: true
+      flashlightOn: true,
+      currentFloor: 1
     };
-    let monster;
+
     let clock = new THREE.Clock();
     let moveState = { forward: 0, right: 0 };
     let joystickMoveState = { forward: 0, right: 0 };
     let touchLookId = null;
     let lastTouchX = 0, lastTouchY = 0;
-    let walls = [];
+    
+    // Environment & Structural Arrays
+    let walls = []; // Physics collision boxes
+    let stairRamps = []; // Physics stair ramps
+    let floorGroups = []; 
+    let elevatorCar, elevatorLight;
+    let elevatorState = { currentFloor: 1, targetFloor: 1, isMoving: false };
+    let flickeringLights = [];
 
     // Gamepad state handling
-    let lgGamepadData = {
-      axes: [0, 0, 0, 0],
-      buttons: []
-    };
+    let lgGamepadData = { axes: [0, 0, 0, 0], buttons: [] };
     let prevGamepadButtons = {};
 
-    // Listen for LG_GAMEPAD_STATE window messages or custom events
     window.addEventListener('message', (event) => {
       if (event.data && (event.data.type === 'LG_GAMEPAD_STATE' || event.data.event === 'LG_GAMEPAD_STATE')) {
         const payload = event.data.payload || event.data.data || event.data;
@@ -196,49 +226,49 @@
       }
     });
 
-    // --- Procedural Textures ---
-    function createWallTexture() {
+    // --- High Quality Textures & Canvas Generators ---
+    function createConcreteWallTexture() {
       const canvas = document.createElement('canvas');
       canvas.width = 512; canvas.height = 512;
       const ctx = canvas.getContext('2d');
-      ctx.fillStyle = '#18181c';
+      
+      ctx.fillStyle = '#3a3f47';
       ctx.fillRect(0, 0, 512, 512);
-      
-      // Noise & Rust details
-      for (let i = 0; i < 3000; i++) {
-        ctx.fillStyle = Math.random() > 0.5 ? 'rgba(40,40,45,0.15)' : 'rgba(5,5,8,0.3)';
-        ctx.fillRect(Math.random() * 512, Math.random() * 512, Math.random() * 4, Math.random() * 4);
+
+      for (let i = 0; i < 5000; i++) {
+        const val = Math.random();
+        ctx.fillStyle = val > 0.5 ? 'rgba(90,98,110,0.15)' : 'rgba(20,24,30,0.15)';
+        ctx.fillRect(Math.random() * 512, Math.random() * 512, Math.random() * 4 + 1, Math.random() * 4 + 1);
       }
-      // Metal panel seams
-      ctx.strokeStyle = '#0d0d10';
-      ctx.lineWidth = 4;
-      ctx.strokeRect(0, 0, 512, 512);
-      ctx.strokeRect(0, 0, 256, 512);
-      
+
+      ctx.strokeStyle = 'rgba(15, 18, 22, 0.4)';
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(0, 256); ctx.lineTo(512, 256); ctx.stroke();
+
       const texture = new THREE.CanvasTexture(canvas);
       texture.wrapS = THREE.RepeatWrapping;
       texture.wrapT = THREE.RepeatWrapping;
       return texture;
     }
 
-    function createFloorTexture() {
+    function createIndustrialFloorTexture() {
       const canvas = document.createElement('canvas');
       canvas.width = 512; canvas.height = 512;
       const ctx = canvas.getContext('2d');
-      ctx.fillStyle = '#0f0f12';
+
+      ctx.fillStyle = '#22252b';
       ctx.fillRect(0, 0, 512, 512);
-      
-      // Concrete grid lines
-      ctx.strokeStyle = '#222228';
-      ctx.lineWidth = 6;
-      for (let i = 0; i <= 512; i += 128) {
+
+      ctx.strokeStyle = '#111317';
+      ctx.lineWidth = 4;
+      const tileSize = 64;
+      for (let i = 0; i <= 512; i += tileSize) {
         ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 512); ctx.stroke();
         ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(512, i); ctx.stroke();
       }
-      
-      // Grime patches
-      for (let i = 0; i < 40; i++) {
-        ctx.fillStyle = 'rgba(0,0,0,0.4)';
+
+      for (let i = 0; i < 30; i++) {
+        ctx.fillStyle = 'rgba(255,255,255,0.03)';
         ctx.beginPath();
         ctx.arc(Math.random() * 512, Math.random() * 512, Math.random() * 50 + 10, 0, Math.PI * 2);
         ctx.fill();
@@ -250,36 +280,85 @@
       return texture;
     }
 
+    function createGlowingDoorSignTexture(text, bgColor = '#aa1100', textColor = '#ffffff') {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512; canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#151618';
+      ctx.fillRect(0, 0, 512, 128);
+
+      ctx.fillStyle = bgColor;
+      ctx.fillRect(12, 12, 488, 104);
+
+      ctx.fillStyle = textColor;
+      ctx.font = '900 48px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = 'rgba(255,255,255,0.8)';
+      ctx.shadowBlur = 10;
+      ctx.fillText(text, 256, 64);
+
+      const texture = new THREE.CanvasTexture(canvas);
+      return texture;
+    }
+
+    // Helper: Creates slab geometry (Floor/Ceiling) with an exact stairwell hole cutout
+    function createSlabWithStairHole(material, isCeiling = false, isBottomFloor = false) {
+      if (isBottomFloor && !isCeiling) {
+        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(32, 32), material);
+        mesh.rotation.x = -Math.PI / 2;
+        return mesh;
+      }
+
+      const group = new THREE.Group();
+      const rotX = isCeiling ? Math.PI / 2 : -Math.PI / 2;
+
+      // Stairwell Opening: X [4.6 to 8.4], Z [-11.8 to -4.2]
+      const p1 = new THREE.Mesh(new THREE.PlaneGeometry(20.6, 32), material);
+      p1.position.set(-5.7, 0, 0);
+
+      const p2 = new THREE.Mesh(new THREE.PlaneGeometry(7.6, 32), material);
+      p2.position.set(12.2, 0, 0);
+
+      const p3 = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 4.2), material);
+      p3.position.set(6.5, 0, -13.9);
+
+      const p4 = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 20.2), material);
+      p4.position.set(6.5, 0, 5.9);
+
+      group.add(p1, p2, p3, p4);
+      group.children.forEach(child => child.rotation.x = rotX);
+
+      return group;
+    }
+
     // --- Initialization ---
     function init() {
       const container = document.getElementById('canvas-container');
 
       // 1. Scene Setup
       scene = new THREE.Scene();
-      scene.background = new THREE.Color(0x050508);
-      scene.fog = new THREE.FogExp2(0x050508, 0.08);
+      scene.background = new THREE.Color(0x0c0f14);
+      scene.fog = new THREE.FogExp2(0x0c0f14, 0.018);
 
       // 2. Camera Setup
-      camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 100);
-      camera.position.set(0, player.currentEyeHeight, 0);
+      camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 60);
+      camera.position.set(player.position.x, player.currentEyeHeight, player.position.z);
       scene.add(camera);
 
       // 3. Renderer Setup
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
       renderer.setSize(window.innerWidth, window.innerHeight);
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-      renderer.shadowMap.enabled = true;
-      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2.0));
       container.appendChild(renderer.domElement);
 
-      // 4. Lighting Setup
-      ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+      // 4. Clear Horror Lighting Setup
+      ambientLight = new THREE.HemisphereLight(0x8899ac, 0x222630, 0.75);
       scene.add(ambientLight);
 
-      // Flashlight (SpotLight on Camera)
-      flashlight = new THREE.SpotLight(0xfff5ea, 3, 25, Math.PI / 5, 0.4, 1);
+      flashlight = new THREE.SpotLight(0xfffaed, 4.0, 35, Math.PI / 4, 0.4, 1.0);
       flashlight.position.set(0, 0, 0);
-      flashlight.castShadow = true;
       
       const flashlightTarget = new THREE.Object3D();
       flashlightTarget.position.set(0, 0, -1);
@@ -287,123 +366,355 @@
       flashlight.target = flashlightTarget;
       camera.add(flashlight);
 
-      // Red Emergency Alarm Lights in Corridor
-      const alarmLight = new THREE.PointLight(0xff0000, 1.5, 12);
-      alarmLight.position.set(0, 2.5, -10);
-      scene.add(alarmLight);
+      // 5. Build Open 4-Floor Architecture
+      buildBunkerArchitecture();
 
-      // 5. Build Environment (Bunker Corridors)
-      buildBunker();
+      // 6. Build Elevator System
+      buildElevatorSystem();
 
-      // 6. Build Monster
-      buildMonster();
+      // 7. Build Clean Single Stairwell System per Floor
+      buildCentralStairwell();
 
-      // 7. Setup Controls & Listeners
+      // 8. Input & Resizing Setup
       setupInputHandlers();
       window.addEventListener('resize', onWindowResize);
 
-      // Start animation loop
+      // Start Loop
       animate();
     }
 
-    function buildBunker() {
-      const wallTex = createWallTexture();
-      const floorTex = createFloorTexture();
-      
-      wallTex.repeat.set(2, 1);
+    // --- Bunker Builder ---
+    function buildBunkerArchitecture() {
+      const wallTex = createConcreteWallTexture();
+      const floorTex = createIndustrialFloorTexture();
+
+      wallTex.repeat.set(3, 1);
       floorTex.repeat.set(10, 10);
 
-      const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.8, metalness: 0.2 });
-      const floorMat = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.6, metalness: 0.1 });
-      const ceilingMat = new THREE.MeshStandardMaterial({ color: 0x111115, roughness: 0.9 });
+      const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.6, metalness: 0.1 });
+      const floorMat = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.5, metalness: 0.2 });
+      const ceilingMat = new THREE.MeshStandardMaterial({ color: 0x252830, roughness: 0.8 });
+      const frameMat = new THREE.MeshStandardMaterial({ color: 0x1a1d24, roughness: 0.4, metalness: 0.5 });
+      const metalPropMat = new THREE.MeshStandardMaterial({ color: 0x4a505b, roughness: 0.4, metalness: 0.6 });
 
-      // Floor
-      const floor = new THREE.Mesh(new THREE.PlaneGeometry(50, 50), floorMat);
-      floor.rotation.x = -Math.PI / 2;
-      floor.receiveShadow = true;
-      scene.add(floor);
+      for (let f = 0; f < NUM_FLOORS; f++) {
+        const floorGroup = new THREE.Group();
+        const yOffset = FLOOR_Y[f];
+        floorGroup.position.y = yOffset;
 
-      // Ceiling
-      const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(50, 50), ceilingMat);
-      ceiling.position.y = 3.5;
-      ceiling.rotation.x = Math.PI / 2;
-      scene.add(ceiling);
+        // Base Floor Slab with Rectangular Stairwell Cutout
+        const floorMesh = createSlabWithStairHole(floorMat, false, f === NUM_FLOORS - 1);
+        floorGroup.add(floorMesh);
 
-      // Corridor Layout
-      const mapLayout = [
-        "11111111111111111111",
-        "10000010000000000001",
-        "10111010111111111101",
-        "10100010000100000101",
-        "10101111110101110101",
-        "10001000010001000101",
-        "11101011010111010101",
-        "10000010000100010001",
-        "10111110111101111101",
-        "10000000100000000001",
-        "11111111111111111111"
-      ];
+        // Ceiling Slab with Rectangular Stairwell Cutout
+        const ceilingMesh = createSlabWithStairHole(ceilingMat, true, false);
+        ceilingMesh.position.y = 4.0;
+        floorGroup.add(ceilingMesh);
 
-      const tileSize = 3;
-      const offsetX = (mapLayout[0].length * tileSize) / 2;
-      const offsetZ = (mapLayout.length * tileSize) / 2;
+        // Floor Outer Perimeter Walls
+        buildWallBox(floorGroup, 0, 2.0, -16, 32, 4.0, 0.6, wallMat); // North
+        buildWallBox(floorGroup, 0, 2.0, 16, 32, 4.0, 0.6, wallMat);  // South
+        buildWallBox(floorGroup, -16, 2.0, 0, 0.6, 4.0, 32, wallMat); // West
+        buildWallBox(floorGroup, 16, 2.0, 0, 0.6, 4.0, 32, wallMat);  // East
 
-      for (let r = 0; r < mapLayout.length; r++) {
-        for (let c = 0; c < mapLayout[r].length; c++) {
-          if (mapLayout[r][c] === '1') {
-            const wall = new THREE.Mesh(new THREE.BoxGeometry(tileSize, 3.5, tileSize), wallMat);
-            wall.position.set(c * tileSize - offsetX, 1.75, r * tileSize - offsetZ);
-            wall.castShadow = true;
-            wall.receiveShadow = true;
-            scene.add(wall);
-            walls.push(new THREE.Box3().setFromObject(wall));
-          }
+        // Central Main Corridor Partition Walls
+        buildWallBox(floorGroup, -5, 2.0, -10, 0.5, 4.0, 12, wallMat);
+        buildWallBox(floorGroup, -5, 2.0, 10, 0.5, 4.0, 12, wallMat);
+        buildWallBox(floorGroup, 5, 2.0, 10, 0.5, 4.0, 12, wallMat);
+
+        // Room Entrances & Illuminated Signs
+        if (f === 0) {
+          createLargeDoorway(floorGroup, -5, 0, "OFICINAS", 0xff9900, frameMat);
+          createOfficeFurniture(floorGroup);
+        } else if (f === 1) {
+          createLargeDoorway(floorGroup, -5, -4, "VESTUARIOS", 0x00aaff, frameMat);
+          createLargeDoorway(floorGroup, -5, 4, "COCINA", 0x00ff88, frameMat);
+          createLockerFurniture(floorGroup);
+          createKitchenFurniture(floorGroup);
+        } else if (f === 2) {
+          createLargeDoorway(floorGroup, -5, 0, "ALMACÉN CENTRAL", 0xffcc00, frameMat);
+          createStorageFurniture(floorGroup, metalPropMat);
+        } else if (f === 3) {
+          createLargeDoorway(floorGroup, -5, 0, "CONTROL CENTRAL", 0xff2200, frameMat);
+          createControlFurniture(floorGroup);
         }
-      }
 
-      // Decorative Props (Rusty Barrels)
-      const barrelGeom = new THREE.CylinderGeometry(0.4, 0.4, 1.2, 12);
-      const barrelMat = new THREE.MeshStandardMaterial({ color: 0x552211, roughness: 0.5, metalness: 0.7 });
-      
-      for (let i = 0; i < 8; i++) {
-        const barrel = new THREE.Mesh(barrelGeom, barrelMat);
-        barrel.position.set((Math.random() - 0.5) * 20, 0.6, (Math.random() - 0.5) * 20);
-        barrel.castShadow = true;
-        scene.add(barrel);
+        // Corridor Fluorescent Ceiling Lights
+        createFluorescentLight(floorGroup, 0, 3.8, -8, false);
+        createFluorescentLight(floorGroup, 0, 3.8, 0, false);
+        createFluorescentLight(floorGroup, 0, 3.8, 8, false);
+
+        // Room Lighting
+        createFluorescentLight(floorGroup, -10, 3.8, 0, false);
+        createFluorescentLight(floorGroup, 10, 3.8, 4, false);
+
+        // Emergency Red Warning Lights
+        createEmergencyRedLight(floorGroup, -15.5, 2.8, -6);
+        createEmergencyRedLight(floorGroup, 15.5, 2.8, 6);
+
+        scene.add(floorGroup);
+        floorGroups.push(floorGroup);
       }
     }
 
-    function buildMonster() {
-      const monsterGroup = new THREE.Group();
-      
-      const bodyMat = new THREE.MeshBasicMaterial({ color: 0x020202 });
-      const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff0000 });
+    function buildWallBox(group, x, y, z, w, h, d, mat) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      mesh.position.set(x, y, z);
+      group.add(mesh);
 
-      // Body
-      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.1, 2.4, 8), bodyMat);
-      body.position.y = 1.2;
-      monsterGroup.add(body);
+      const globalPos = new THREE.Vector3(x, y + group.position.y, z);
+      walls.push(new THREE.Box3().setFromCenterAndSize(globalPos, new THREE.Vector3(w, h, d)));
+    }
 
-      // Head
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.25, 8, 8), bodyMat);
-      head.position.y = 2.5;
-      monsterGroup.add(head);
+    function createLargeDoorway(group, x, z, signText, colorHex, frameMat) {
+      const doorWidth = 3.2;
 
-      // Glowing Eyes
-      const leftEye = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), eyeMat);
-      leftEye.position.set(-0.08, 2.55, -0.2);
-      const rightEye = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), eyeMat);
-      rightEye.position.set(0.08, 2.55, -0.2);
-      monsterGroup.add(leftEye, rightEye);
+      const header = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.8, doorWidth + 0.4), frameMat);
+      header.position.set(x, 3.6, z);
+      group.add(header);
 
-      // Red Glow Light around monster
-      const monsterLight = new THREE.PointLight(0xff0000, 1, 4);
-      monsterLight.position.set(0, 2, 0);
-      monsterGroup.add(monsterLight);
+      const signTex = createGlowingDoorSignTexture(signText, '#11151c', '#' + new THREE.Color(colorHex).getHexString());
+      const signMat = new THREE.MeshStandardMaterial({
+        map: signTex,
+        emissiveMap: signTex,
+        emissive: colorHex,
+        emissiveIntensity: 0.9,
+        roughness: 0.2
+      });
 
-      monsterGroup.position.set(0, 0, -12);
-      scene.add(monsterGroup);
-      monster = monsterGroup;
+      const signMeshWest = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.6), signMat);
+      signMeshWest.position.set(x + 0.32, 3.6, z);
+      signMeshWest.rotation.y = Math.PI / 2;
+
+      const signMeshEast = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.6), signMat);
+      signMeshEast.position.set(x - 0.32, 3.6, z);
+      signMeshEast.rotation.y = -Math.PI / 2;
+
+      group.add(signMeshWest, signMeshEast);
+
+      const signLight = new THREE.PointLight(colorHex, 1.2, 6);
+      signLight.position.set(x, 3.4, z);
+      group.add(signLight);
+    }
+
+    function createFluorescentLight(group, x, y, z, isFlickering = false) {
+      const fixtureMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        emissive: 0xfffae8,
+        emissiveIntensity: 2.2
+      });
+      const fixture = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.12, 0.6), fixtureMat);
+      fixture.position.set(x, y, z);
+
+      const light = new THREE.PointLight(0xfffae8, 2.2, 22);
+      light.position.set(x, y - 0.2, z);
+
+      group.add(fixture, light);
+      if (isFlickering) {
+        flickeringLights.push({ light, fixtureMat, baseIntensity: 2.2 });
+      }
+    }
+
+    function createEmergencyRedLight(group, x, y, z) {
+      const redMat = new THREE.MeshStandardMaterial({ color: 0xff0000, emissive: 0xff0000, emissiveIntensity: 2.0 });
+      const fixture = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 12), redMat);
+      fixture.position.set(x, y, z);
+
+      const light = new THREE.PointLight(0xff1100, 1.8, 12);
+      light.position.set(x, y, z);
+
+      group.add(fixture, light);
+    }
+
+    // --- Clean Single Stairwell System per Floor with Solid Ramps ---
+    function buildCentralStairwell() {
+      const stairGroup = new THREE.Group();
+      stairGroup.position.set(6.5, 0, -8);
+
+      const stepMat = new THREE.MeshStandardMaterial({ color: 0x3a3d45, roughness: 0.5, metalness: 0.5 });
+      const railMat = new THREE.MeshStandardMaterial({ color: 0xebad00, roughness: 0.3, metalness: 0.8 });
+
+      const numStepsPerFloor = 14;
+      const stepWidth = 3.2;
+      const stepDepth = 0.4;
+      const stepHeight = FLOOR_HEIGHT / numStepsPerFloor;
+
+      stairRamps = []; // Clear and populate ramp physics data
+
+      for (let f = 0; f < NUM_FLOORS - 1; f++) {
+        const startY = FLOOR_Y[f];
+        const isOdd = (f % 2 === 1);
+        const zDirection = isOdd ? -1 : 1;
+
+        // Build single clean visual staircase per floor span
+        for (let i = 0; i < numStepsPerFloor; i++) {
+          const stepY = startY - (i * stepHeight) - (stepHeight / 2);
+          const stepZ = (isOdd ? 2.8 : -2.8) + (i * stepDepth * zDirection);
+
+          const step = new THREE.Mesh(new THREE.BoxGeometry(stepWidth, stepHeight * 0.9, stepDepth), stepMat);
+          step.position.set(0, stepY, stepZ);
+          stairGroup.add(step);
+        }
+
+        // Clean yellow safety handrails
+        const railL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, numStepsPerFloor * stepDepth * 1.05), railMat);
+        railL.position.set(-stepWidth / 2, startY - FLOOR_HEIGHT / 2 + 0.9, 0);
+        railL.rotation.x = Math.atan2(-FLOOR_HEIGHT, numStepsPerFloor * stepDepth * zDirection);
+
+        const railR = railL.clone();
+        railR.position.x = stepWidth / 2;
+
+        stairGroup.add(railL, railR);
+
+        // Precise Solid Ramp Physics Mapping for smooth walking up/down
+        const startZ = isOdd ? -5.2 : -10.8;
+        const endZ = isOdd ? -10.8 : -5.2;
+
+        stairRamps.push({
+          minX: 6.5 - 1.8,
+          maxX: 6.5 + 1.8,
+          startZ: startZ,
+          endZ: endZ,
+          topY: startY,
+          bottomY: startY - FLOOR_HEIGHT
+        });
+      }
+
+      // Stairwell shaft lights
+      for (let f = 0; f < NUM_FLOORS; f++) {
+        const stairLight = new THREE.PointLight(0xffeaad, 2.2, 14);
+        stairLight.position.set(6.5, FLOOR_Y[f] + 3.5, -8);
+        scene.add(stairLight);
+      }
+
+      // Side Wall Collision to prevent stepping off stairs sideways
+      for (let f = 0; f < NUM_FLOORS; f++) {
+        const yOff = FLOOR_Y[f] + 2.0;
+        walls.push(new THREE.Box3().setFromCenterAndSize(
+          new THREE.Vector3(4.5, yOff, -8.5),
+          new THREE.Vector3(0.3, 4.0, 5.0)
+        ));
+        walls.push(new THREE.Box3().setFromCenterAndSize(
+          new THREE.Vector3(8.5, yOff, -8.0),
+          new THREE.Vector3(0.3, 4.0, 8.0)
+        ));
+      }
+
+      scene.add(stairGroup);
+    }
+
+    // Detailed Office Furniture (Piso 1)
+    function createOfficeFurniture(group) {
+      const deskMat = new THREE.MeshStandardMaterial({ color: 0x3d2b1f, roughness: 0.7 });
+      const chairMat = new THREE.MeshStandardMaterial({ color: 0x151618, roughness: 0.8 });
+
+      for (let z = -8; z <= 8; z += 5.5) {
+        const desk = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.95, 1.4), deskMat);
+        desk.position.set(-10, 0.475, z);
+        group.add(desk);
+
+        const chair = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.9, 0.6), chairMat);
+        chair.position.set(-10, 0.45, z + 1.1);
+        group.add(chair);
+
+        walls.push(new THREE.Box3().setFromCenterAndSize(
+          new THREE.Vector3(-10, 0.475 + group.position.y, z), new THREE.Vector3(2.4, 0.95, 1.4)
+        ));
+      }
+    }
+
+    // Detailed Locker Furniture (Piso 2)
+    function createLockerFurniture(group) {
+      const lockerMat = new THREE.MeshStandardMaterial({ color: 0x505663, roughness: 0.4, metalness: 0.7 });
+      for (let x = -13; x <= -7; x += 1.2) {
+        const locker = new THREE.Mesh(new THREE.BoxGeometry(1.0, 2.5, 0.8), lockerMat);
+        locker.position.set(x, 1.25, -12);
+        group.add(locker);
+
+        walls.push(new THREE.Box3().setFromCenterAndSize(
+          new THREE.Vector3(x, 1.25 + group.position.y, -12), new THREE.Vector3(1.0, 2.5, 0.8)
+        ));
+      }
+    }
+
+    // Kitchen Counter & Dining (Piso 2)
+    function createKitchenFurniture(group) {
+      const counterMat = new THREE.MeshStandardMaterial({ color: 0x22252a, roughness: 0.3, metalness: 0.8 });
+      const counter = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.0, 6.0), counterMat);
+      counter.position.set(-10, 0.5, 8);
+      group.add(counter);
+
+      walls.push(new THREE.Box3().setFromCenterAndSize(
+        new THREE.Vector3(-10, 0.5 + group.position.y, 8), new THREE.Vector3(1.2, 1.0, 6.0)
+      ));
+    }
+
+    // Warehouse Racks & Crates (Piso 3)
+    function createStorageFurniture(group, metalMat) {
+      const crateMat = new THREE.MeshStandardMaterial({ color: 0x735233, roughness: 0.8 });
+
+      for (let z = -10; z <= 10; z += 5) {
+        const rack = new THREE.Mesh(new THREE.BoxGeometry(2.8, 3.2, 1.2), metalMat);
+        rack.position.set(-10, 1.6, z);
+        group.add(rack);
+
+        const crate = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.0, 1.0), crateMat);
+        crate.position.set(10, 0.5, z);
+        group.add(crate);
+
+        walls.push(new THREE.Box3().setFromCenterAndSize(
+          new THREE.Vector3(-10, 1.6 + group.position.y, z), new THREE.Vector3(2.8, 3.2, 1.2)
+        ));
+        walls.push(new THREE.Box3().setFromCenterAndSize(
+          new THREE.Vector3(10, 0.5 + group.position.y, z), new THREE.Vector3(1.0, 1.0, 1.0)
+        ));
+      }
+    }
+
+    // Control Consoles & Computer Monitors (Piso 4)
+    function createControlFurniture(group) {
+      const consoleMat = new THREE.MeshStandardMaterial({ color: 0x181a20, roughness: 0.4 });
+      const screenMat = new THREE.MeshBasicMaterial({ color: 0x00e1ff });
+
+      const desk = new THREE.Mesh(new THREE.BoxGeometry(5.0, 1.1, 1.4), consoleMat);
+      desk.position.set(-10, 0.55, 0);
+
+      const monitor = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 0.8), screenMat);
+      monitor.position.set(-10, 1.5, -0.65);
+
+      group.add(desk, monitor);
+
+      walls.push(new THREE.Box3().setFromCenterAndSize(
+        new THREE.Vector3(-10, 0.55 + group.position.y, 0), new THREE.Vector3(5.0, 1.1, 1.4)
+      ));
+    }
+
+    // --- Industrial Elevator Car ---
+    function buildElevatorSystem() {
+      const metalTex = createConcreteWallTexture();
+      const elevatorMat = new THREE.MeshStandardMaterial({ map: metalTex, roughness: 0.4, metalness: 0.7 });
+
+      elevatorCar = new THREE.Group();
+      elevatorCar.position.set(0, FLOOR_Y[0], -10);
+
+      const carFloor = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.2, 3.6), elevatorMat); carFloor.position.y = 0;
+      const carCeil = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.2, 3.6), elevatorMat); carCeil.position.y = 3.2;
+
+      const wallL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 3.2, 3.6), elevatorMat); wallL.position.set(-1.8, 1.6, 0);
+      const wallR = new THREE.Mesh(new THREE.BoxGeometry(0.1, 3.2, 3.6), elevatorMat); wallR.position.set(1.8, 1.6, 0);
+      const wallB = new THREE.Mesh(new THREE.BoxGeometry(3.6, 3.2, 0.1), elevatorMat); wallB.position.set(0, 1.6, -1.8);
+
+      elevatorLight = new THREE.PointLight(0xffbb33, 2.5, 10);
+      elevatorLight.position.set(0, 2.9, 0);
+
+      elevatorCar.add(carFloor, carCeil, wallL, wallR, wallB, elevatorLight);
+      scene.add(elevatorCar);
+    }
+
+    function callElevator(floorNum) {
+      if (elevatorState.isMoving) return;
+      elevatorState.targetFloor = floorNum;
+      elevatorState.isMoving = true;
     }
 
     // --- Actions ---
@@ -419,7 +730,13 @@
     }
 
     function interactAction() {
-      toggleFlashlight();
+      const distToElevator = Math.hypot(camera.position.x - elevatorCar.position.x, camera.position.z - elevatorCar.position.z);
+      if (distToElevator < 3.5) {
+        const elUI = document.getElementById('elevator-ui');
+        elUI.classList.toggle('hidden');
+      } else {
+        toggleFlashlight();
+      }
     }
 
     function toggleFlashlight() {
@@ -427,10 +744,9 @@
       flashlight.visible = player.flashlightOn;
     }
 
-    // --- Input & Controls Handler ---
+    // --- Input & Controls ---
     function setupInputHandlers() {
-      // Keyboard
-      const onKeyDown = (e) => {
+      window.addEventListener('keydown', (e) => {
         switch (e.code) {
           case 'KeyW': case 'ArrowUp': moveState.forward = 1; break;
           case 'KeyS': case 'ArrowDown': moveState.forward = -1; break;
@@ -438,11 +754,13 @@
           case 'KeyD': case 'ArrowRight': moveState.right = 1; break;
           case 'ShiftLeft': case 'ShiftRight': player.isSprinting = true; break;
           case 'KeyF': toggleFlashlight(); break;
+          case 'KeyE': interactAction(); break;
           case 'KeyC': case 'ControlLeft': toggleCrouch(); break;
           case 'Space': playerJump(); break;
         }
-      };
-      const onKeyUp = (e) => {
+      });
+
+      window.addEventListener('keyup', (e) => {
         switch (e.code) {
           case 'KeyW': case 'ArrowUp': if (moveState.forward === 1) moveState.forward = 0; break;
           case 'KeyS': case 'ArrowDown': if (moveState.forward === -1) moveState.forward = 0; break;
@@ -450,95 +768,73 @@
           case 'KeyD': case 'ArrowRight': if (moveState.right === 1) moveState.right = 0; break;
           case 'ShiftLeft': case 'ShiftRight': player.isSprinting = false; break;
         }
-      };
-      window.addEventListener('keydown', onKeyDown);
-      window.addEventListener('keyup', onKeyUp);
+      });
 
-      // Mouse Look (360° rotation by dragging left click on screen/canvas)
+      // Mouse Look Dragging
       let isPointerDown = false;
       let prevX = 0, prevY = 0;
-
       const canvasContainer = document.getElementById('canvas-container');
 
       canvasContainer.addEventListener('mousedown', (e) => {
-        if (e.button === 0) { // Left click drag
-          isPointerDown = true;
-          prevX = e.clientX;
-          prevY = e.clientY;
-        }
+        if (e.button === 0) { isPointerDown = true; prevX = e.clientX; prevY = e.clientY; }
       });
-
-      window.addEventListener('mouseup', (e) => {
-        if (e.button === 0) isPointerDown = false;
-      });
-
+      window.addEventListener('mouseup', (e) => { if (e.button === 0) isPointerDown = false; });
       window.addEventListener('mousemove', (e) => {
         if (!isPointerDown) return;
         const deltaX = e.clientX - prevX;
         const deltaY = e.clientY - prevY;
-        prevX = e.clientX;
-        prevY = e.clientY;
+        prevX = e.clientX; prevY = e.clientY;
 
         player.rotation.y -= deltaX * 0.003;
         player.rotation.x -= deltaY * 0.003;
-        player.rotation.x = Math.max(-Math.PI / 2.5, Math.min(Math.PI / 2.5, player.rotation.x));
+        player.rotation.x = Math.max(-Math.PI / 2.3, Math.min(Math.PI / 2.3, player.rotation.x));
       });
 
-      // Mobile Touch Look (Swiping on right half of screen for 360° look)
+      // Touch Controls (Right-half look)
       window.addEventListener('touchstart', (e) => {
         for (let touch of e.changedTouches) {
           if (touch.clientX > window.innerWidth / 2 && touchLookId === null) {
             touchLookId = touch.identifier;
-            lastTouchX = touch.clientX;
-            lastTouchY = touch.clientY;
+            lastTouchX = touch.clientX; lastTouchY = touch.clientY;
           }
         }
       });
-
       window.addEventListener('touchmove', (e) => {
         for (let touch of e.changedTouches) {
           if (touch.identifier === touchLookId) {
             const deltaX = touch.clientX - lastTouchX;
             const deltaY = touch.clientY - lastTouchY;
-            lastTouchX = touch.clientX;
-            lastTouchY = touch.clientY;
+            lastTouchX = touch.clientX; lastTouchY = touch.clientY;
 
             player.rotation.y -= deltaX * 0.004;
             player.rotation.x -= deltaY * 0.004;
-            player.rotation.x = Math.max(-Math.PI / 2.5, Math.min(Math.PI / 2.5, player.rotation.x));
+            player.rotation.x = Math.max(-Math.PI / 2.3, Math.min(Math.PI / 2.3, player.rotation.x));
           }
         }
       });
-
-      const resetTouchLook = (e) => {
-        for (let touch of e.changedTouches) {
-          if (touch.identifier === touchLookId) {
-            touchLookId = null;
-          }
-        }
+      const resetTouch = (e) => {
+        for (let touch of e.changedTouches) { if (touch.identifier === touchLookId) touchLookId = null; }
       };
-      window.addEventListener('touchend', resetTouchLook);
-      window.addEventListener('touchcancel', resetTouchLook);
+      window.addEventListener('touchend', resetTouch);
+      window.addEventListener('touchcancel', resetTouch);
 
-      // Mobile Joystick Implementation
+      // Virtual Joystick Implementation
       const joystickZone = document.getElementById('joystick-zone');
       const joystickKnob = document.getElementById('joystick-knob');
-      let joystickTouchId = null;
-      let joyCenterX = 0, joyCenterY = 0;
+      let joyTouchId = null, joyCenterX = 0, joyCenterY = 0;
 
       joystickZone.addEventListener('touchstart', (e) => {
         e.preventDefault();
         const touch = e.changedTouches[0];
-        joystickTouchId = touch.identifier;
+        joyTouchId = touch.identifier;
         const rect = joystickZone.getBoundingClientRect();
         joyCenterX = rect.left + rect.width / 2;
         joyCenterY = rect.top + rect.height / 2;
       });
-
       joystickZone.addEventListener('touchmove', (e) => {
         e.preventDefault();
         for (let touch of e.changedTouches) {
-          if (touch.identifier === joystickTouchId) {
+          if (touch.identifier === joyTouchId) {
             const dx = touch.clientX - joyCenterX;
             const dy = touch.clientY - joyCenterY;
             const dist = Math.min(Math.hypot(dx, dy), 40);
@@ -553,129 +849,85 @@
           }
         }
       });
-
       const resetJoystick = (e) => {
         for (let touch of e.changedTouches) {
-          if (touch.identifier === joystickTouchId) {
-            joystickTouchId = null;
+          if (touch.identifier === joyTouchId) {
+            joyTouchId = null;
             joystickKnob.style.transform = 'translate(0px, 0px)';
-            joystickMoveState.forward = 0;
-            joystickMoveState.right = 0;
+            joystickMoveState.forward = 0; joystickMoveState.right = 0;
           }
         }
       };
       joystickZone.addEventListener('touchend', resetJoystick);
       joystickZone.addEventListener('touchcancel', resetJoystick);
 
-      // Mobile Buttons
+      // HUD Buttons
       document.getElementById('btn-flashlight').addEventListener('click', toggleFlashlight);
       document.getElementById('btn-jump').addEventListener('click', playerJump);
       document.getElementById('btn-crouch').addEventListener('click', toggleCrouch);
+      document.getElementById('btn-interact').addEventListener('click', interactAction);
 
       const sprintBtn = document.getElementById('btn-sprint');
       sprintBtn.addEventListener('touchstart', (e) => { e.preventDefault(); player.isSprinting = true; });
       sprintBtn.addEventListener('touchend', (e) => { e.preventDefault(); player.isSprinting = false; });
-      sprintBtn.addEventListener('mousedown', () => player.isSprinting = true);
-      sprintBtn.addEventListener('mouseup', () => player.isSprinting = false);
 
-      // Start Game Button
       document.getElementById('btn-start').addEventListener('click', () => {
         document.getElementById('start-screen').style.display = 'none';
         document.getElementById('hud').classList.remove('opacity-0');
       });
     }
 
-    // Deadzone helper for gamepads
     function applyDeadzone(val, threshold = 0.15) {
       if (Math.abs(val) < threshold) return 0;
       return (val - Math.sign(val) * threshold) / (1 - threshold);
     }
 
-    // Helper to check button states safely
     function getButtonState(buttons, index) {
       if (!buttons) return false;
       const b = buttons[index];
-      if (typeof b === 'object' && b !== null) return b.pressed;
-      return b === 1.0 || b === true;
+      return (typeof b === 'object' && b !== null) ? b.pressed : (b === 1.0 || b === true);
     }
 
-    // Gamepad Polling Function
     function processGamepadInput(delta) {
       const gamepads = navigator.getGamepads ? navigator.getGamepads() : [];
       let activeGamepad = null;
-
       for (let i = 0; i < gamepads.length; i++) {
-        if (gamepads[i] && gamepads[i].connected) {
-          activeGamepad = gamepads[i];
-          break;
-        }
+        if (gamepads[i] && gamepads[i].connected) { activeGamepad = gamepads[i]; break; }
       }
 
       const badge = document.getElementById('gamepad-badge');
-
-      // Use Gamepad API or LG_GAMEPAD_STATE fallback
-      let axes = [0, 0, 0, 0];
-      let buttons = [];
+      let axes = [0, 0, 0, 0], buttons = [];
 
       if (activeGamepad) {
         if (badge) badge.classList.remove('hidden');
-        axes = activeGamepad.axes;
-        buttons = activeGamepad.buttons;
+        axes = activeGamepad.axes; buttons = activeGamepad.buttons;
       } else if (lgGamepadData && (lgGamepadData.axes.some(a => a !== 0) || lgGamepadData.buttons.length > 0)) {
         if (badge) badge.classList.remove('hidden');
-        axes = lgGamepadData.axes;
-        buttons = lgGamepadData.buttons;
+        axes = lgGamepadData.axes; buttons = lgGamepadData.buttons;
       } else {
         if (badge) badge.classList.add('hidden');
         return { forward: 0, right: 0 };
       }
 
-      // Stick 1 (Axes 0 & 1): Walk with deadzone 0.15
-      const rawAxis0 = axes[0] !== undefined ? axes[0] : 0;
-      const rawAxis1 = axes[1] !== undefined ? axes[1] : 0;
-      const gpRight = applyDeadzone(rawAxis0, 0.15);
-      const gpForward = -applyDeadzone(rawAxis1, 0.15);
+      const gpRight = applyDeadzone(axes[0] || 0, 0.15);
+      const gpForward = -applyDeadzone(axes[1] || 0, 0.15);
 
-      // Stick 2 (Axes 2 & 3): Camera Rotation (360°)
-      const rawAxis2 = axes[2] !== undefined ? axes[2] : 0;
-      const rawAxis3 = axes[3] !== undefined ? axes[3] : 0;
-      const camTurnX = applyDeadzone(rawAxis2, 0.15);
-      const camTurnY = applyDeadzone(rawAxis3, 0.15);
+      const camTurnX = applyDeadzone(axes[2] || 0, 0.15);
+      const camTurnY = applyDeadzone(axes[3] || 0, 0.15);
 
       if (camTurnX !== 0 || camTurnY !== 0) {
-        const turnSpeed = 2.2;
-        player.rotation.y -= camTurnX * turnSpeed * delta;
-        player.rotation.x -= camTurnY * turnSpeed * delta;
-        player.rotation.x = Math.max(-Math.PI / 2.5, Math.min(Math.PI / 2.5, player.rotation.x));
+        player.rotation.y -= camTurnX * 2.2 * delta;
+        player.rotation.x -= camTurnY * 2.2 * delta;
+        player.rotation.x = Math.max(-Math.PI / 2.3, Math.min(Math.PI / 2.3, player.rotation.x));
       }
 
-      // Button mappings
-      // Button 10: L3 / Sprint
-      const sprintPressed = getButtonState(buttons, 10);
-      if (sprintPressed) player.isSprinting = true;
+      if (getButtonState(buttons, 10)) player.isSprinting = true;
 
-      // Single trigger button events (Jump, Crouch, Interact)
-      const btn0 = getButtonState(buttons, 0); // X / Cross -> Jump
-      if (btn0 && !prevGamepadButtons[0]) {
-        playerJump();
-      }
+      const btn0 = getButtonState(buttons, 0); if (btn0 && !prevGamepadButtons[0]) playerJump();
+      const btn1 = getButtonState(buttons, 1); if (btn1 && !prevGamepadButtons[1]) toggleCrouch();
+      const btn2 = getButtonState(buttons, 2); if (btn2 && !prevGamepadButtons[2]) interactAction();
 
-      const btn1 = getButtonState(buttons, 1); // Circle / B -> Crouch
-      if (btn1 && !prevGamepadButtons[1]) {
-        toggleCrouch();
-      }
-
-      const btn2 = getButtonState(buttons, 2); // Square / X -> Interact
-      if (btn2 && !prevGamepadButtons[2]) {
-        interactAction();
-      }
-
-      // Store current button states for next frame diff
-      prevGamepadButtons[0] = btn0;
-      prevGamepadButtons[1] = btn1;
-      prevGamepadButtons[2] = btn2;
-      prevGamepadButtons[10] = sprintPressed;
-
+      prevGamepadButtons[0] = btn0; prevGamepadButtons[1] = btn1; prevGamepadButtons[2] = btn2;
       return { forward: gpForward, right: gpRight };
     }
 
@@ -685,65 +937,94 @@
       renderer.setSize(window.innerWidth, window.innerHeight);
     }
 
-    // --- Main Game Loop ---
+    // --- Main Game Animation Loop ---
     function animate() {
       requestAnimationFrame(animate);
 
       const delta = clock.getDelta();
+      const elapsedTime = clock.getElapsedTime();
 
-      // Poll Gamepad
+      // Process Gamepad Input
       const gamepadMove = processGamepadInput(delta);
 
-      // Combine input sources
-      let finalForward = moveState.forward + joystickMoveState.forward + gamepadMove.forward;
-      let finalRight = moveState.right + joystickMoveState.right + gamepadMove.right;
+      // Direct movement calculations
+      let finalForward = Math.max(-1, Math.min(1, moveState.forward + joystickMoveState.forward + gamepadMove.forward));
+      let finalRight = Math.max(-1, Math.min(1, moveState.right + joystickMoveState.right + gamepadMove.right));
 
-      // Clamp movement range
-      finalForward = Math.max(-1, Math.min(1, finalForward));
-      finalRight = Math.max(-1, Math.min(1, finalRight));
-
-      // Camera Height Smoothness (Crouch handling)
+      // Crouch interpolation
       const targetHeight = player.isCrouching ? player.crouchHeight : player.standHeight;
       player.currentEyeHeight += (targetHeight - player.currentEyeHeight) * 10 * delta;
 
-      // Vertical Physics (Jumping / Gravity)
+      // Gravity & Jump Physics
       player.verticalVelocity += player.gravity * delta;
       player.position.y += player.verticalVelocity * delta;
 
-      if (player.position.y <= 0) {
-        player.position.y = 0;
+      // Detect Current Floor & Ground Level
+      const currentFloorIdx = Math.min(NUM_FLOORS - 1, Math.max(0, Math.floor((-player.position.y + 2.5) / FLOOR_HEIGHT)));
+      player.currentFloor = currentFloorIdx + 1;
+      document.getElementById('floor-display').innerText = `PISO ${player.currentFloor}`;
+
+      let baseGroundY = FLOOR_Y[currentFloorIdx];
+      let isOnStairs = false;
+      let stairRampY = baseGroundY;
+
+      // Accurate Stair Collision Ramp Detection
+      for (let ramp of stairRamps) {
+        if (camera.position.x >= ramp.minX && camera.position.x <= ramp.maxX) {
+          const minZ = Math.min(ramp.startZ, ramp.endZ);
+          const maxZ = Math.max(ramp.startZ, ramp.endZ);
+          if (camera.position.z >= minZ - 0.2 && camera.position.z <= maxZ + 0.2) {
+            const clampedZ = Math.max(minZ, Math.min(maxZ, camera.position.z));
+            const factor = (clampedZ - ramp.startZ) / (ramp.endZ - ramp.startZ);
+            const calculatedY = ramp.topY + factor * (ramp.bottomY - ramp.topY);
+
+            if (Math.abs(player.position.y - calculatedY) < 2.5) {
+              stairRampY = calculatedY;
+              isOnStairs = true;
+              break;
+            }
+          }
+        }
+      }
+
+      if (isOnStairs) {
+        baseGroundY = stairRampY;
+      }
+
+      if (isOnStairs && player.isGrounded && player.verticalVelocity <= 0) {
+        player.position.y = baseGroundY;
+        player.verticalVelocity = 0;
+      } else if (player.position.y <= baseGroundY) {
+        player.position.y = baseGroundY;
         player.verticalVelocity = 0;
         player.isGrounded = true;
       }
 
-      // Update Camera Rotation & Position
+      // Camera View Rotation
       camera.quaternion.setFromEuler(player.rotation);
 
-      // Calculate Player Speed
+      // Movement Speed
       let speed = player.speed;
       if (player.isCrouching) speed *= player.crouchSpeedMultiplier;
       else if (player.isSprinting) speed *= player.sprintMultiplier;
 
       const actualSpeed = speed * delta;
-      
       const moveVector = new THREE.Vector3();
       if (finalForward !== 0 || finalRight !== 0) {
         const forwardDir = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), player.rotation.y);
         const rightDir = new THREE.Vector3(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), player.rotation.y);
-        
-        moveVector.addScaledVector(forwardDir, finalForward);
-        moveVector.addScaledVector(rightDir, finalRight);
-        moveVector.normalize().multiplyScalar(actualSpeed);
+        moveVector.addScaledVector(forwardDir, finalForward).addScaledVector(rightDir, finalRight).normalize().multiplyScalar(actualSpeed);
       }
 
-      // Apply Movement & Wall Collision check
+      // Collision Detection with Solid Walls
       const nextPos = camera.position.clone().add(moveVector);
-      nextPos.y = player.position.y + player.currentEyeHeight; // Integrate jump/crouch height
+      nextPos.y = player.position.y + player.currentEyeHeight;
 
       let canMove = true;
+      const playerHeight = player.isCrouching ? 0.9 : 1.7;
       const playerBox = new THREE.Box3().setFromCenterAndSize(
-        new THREE.Vector3(nextPos.x, player.position.y + 0.9, nextPos.z), 
-        new THREE.Vector3(0.6, 1.8, 0.6)
+        new THREE.Vector3(nextPos.x, player.position.y + playerHeight / 2, nextPos.z),
+        new THREE.Vector3(0.55, playerHeight, 0.55)
       );
 
       for (let wallBox of walls) {
@@ -759,54 +1040,47 @@
       }
       camera.position.y = nextPos.y;
 
-      // Head bobbing effect when grounded & moving
+      // Bobbing Camera Motion
       if (canMove && (finalForward !== 0 || finalRight !== 0) && player.isGrounded) {
         const bobFreq = player.isSprinting ? 12 : (player.isCrouching ? 4 : 6);
         const bobAmp = player.isCrouching ? 0.015 : 0.03;
-        camera.position.y += Math.sin(clock.getElapsedTime() * bobFreq) * bobAmp;
+        camera.position.y += Math.sin(elapsedTime * bobFreq) * bobAmp;
       }
 
-      // Update Battery Drain
+      // Smooth Elevator Transport System
+      const targetElevatorY = FLOOR_Y[elevatorState.targetFloor - 1];
+      if (Math.abs(elevatorCar.position.y - targetElevatorY) > 0.05) {
+        const dir = Math.sign(targetElevatorY - elevatorCar.position.y);
+        elevatorCar.position.y += dir * 3.0 * delta;
+
+        const distToElev = Math.hypot(camera.position.x - elevatorCar.position.x, camera.position.z - elevatorCar.position.z);
+        if (distToElev < 1.6) {
+          player.position.y = elevatorCar.position.y;
+        }
+      } else {
+        elevatorCar.position.y = targetElevatorY;
+        elevatorState.isMoving = false;
+      }
+
+      // Atmospheric Light Flickering
+      for (let item of flickeringLights) {
+        if (Math.random() < 0.02) {
+          const intensity = Math.random() < 0.3 ? 0.4 : item.baseIntensity;
+          item.light.intensity = intensity;
+        }
+      }
+
+      // Battery Drain Management
       if (player.flashlightOn && player.battery > 0) {
-        player.battery -= delta * 0.8;
+        player.battery -= delta * 0.2;
         document.getElementById('battery-bar').style.width = `${Math.max(0, player.battery)}%`;
-        if (player.battery <= 0) {
-          player.flashlightOn = false;
-          flashlight.visible = false;
-        }
       }
 
-      // Monster AI (Simple Stalking)
-      if (monster) {
-        const distToPlayer = monster.position.distanceTo(camera.position);
-        monster.lookAt(camera.position.x, monster.position.y, camera.position.z);
-        
-        if (distToPlayer > 1.5) {
-          monster.translateZ(1.2 * delta);
-        } else {
-          // Damage Player
-          player.health = Math.max(0, player.health - delta * 30);
-          document.getElementById('health-bar').style.width = `${player.health}%`;
-          
-          const vignette = document.getElementById('vignette');
-          vignette.style.opacity = '1';
-          setTimeout(() => vignette.style.opacity = '0', 200);
-
-          if (player.health <= 0) {
-            alert('¡HAS SIDO ATRAPADO EN LAS SOMBRAS!');
-            player.health = 100;
-            player.position.set(0, 0, 0);
-            camera.position.set(0, player.standHeight, 0);
-            monster.position.set(0, 0, -12);
-          }
-        }
-      }
-
-      // Render Scene
+      // Render Active Scene
       renderer.render(scene, camera);
     }
 
-    // Start on DOM Load
+    // Initialize on DOM Load
     window.addEventListener('DOMContentLoaded', init);
   </script>
 </body>
