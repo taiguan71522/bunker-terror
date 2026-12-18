@@ -8,7 +8,602 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
   <style>
-    body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; user-select: none; -webkit-user-select: none; touch-action: none; background: #000; font-family: monospace; }
-    #canvas-container { width: 100vw; height: 100vh; position: absolute; top: 0; left: 0; z-index: 5; cursor: grab; }
-    #canvas-container:active { cursor: grabbing; }
-    .vignette-damage { position: fixed; inset: 0; pointer-events: none; z-index: 20; transition: opacity 0.3s; opacity: 0; box-shadow: inset 0 0 100px rgba(255, 0, 0,
+    body, html { 
+      margin: 0; 
+      padding: 0; 
+      width: 100%; 
+      height: 100%; 
+      overflow: hidden; 
+      user-select: none; 
+      -webkit-user-select: none; 
+      touch-action: none; 
+      background: #000; 
+      font-family: monospace; 
+    }
+    #canvas-container { 
+      width: 100vw; 
+      height: 100vh; 
+      position: absolute; 
+      top: 0; 
+      left: 0; 
+      z-index: 1; 
+    }
+    .vignette-damage { 
+      position: fixed; 
+      inset: 0; 
+      pointer-events: none; 
+      z-index: 20; 
+      transition: opacity 0.3s; 
+      opacity: 0; 
+      box-shadow: inset 0 0 100px rgba(255, 0, 0, 0.8); 
+    }
+    .hud-overlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 1rem;
+    }
+    .touch-area {
+      pointer-events: auto;
+    }
+    .scary-text {
+      text-shadow: 0 0 10px rgba(255, 0, 0, 0.7), 0 0 20px rgba(255, 0, 0, 0.5);
+    }
+  </style>
+</head>
+<body class="bg-black text-white select-none">
+
+  <!-- 3D Canvas Container -->
+  <div id="canvas-container"></div>
+
+  <!-- Damage Effect Overlay -->
+  <div id="vignette" class="vignette-damage"></div>
+
+  <!-- Game UI / HUD -->
+  <div id="hud" class="hud-overlay opacity-0 transition-opacity duration-500">
+    <!-- Top Bar -->
+    <div class="flex justify-between items-start w-full">
+      <div class="bg-black/60 border border-red-900/50 p-3 rounded backdrop-blur-sm">
+        <div class="text-xs text-red-500 font-bold tracking-widest uppercase mb-1">Estado de Salud</div>
+        <div class="w-48 bg-gray-900 h-3 rounded-full overflow-hidden border border-red-900/30">
+          <div id="health-bar" class="bg-red-600 h-full w-full transition-all duration-300"></div>
+        </div>
+      </div>
+
+      <div class="bg-black/60 border border-amber-900/50 p-3 rounded backdrop-blur-sm text-right">
+        <div class="text-xs text-amber-500 font-bold tracking-widest uppercase mb-1">Batería Linterna</div>
+        <div class="w-36 bg-gray-900 h-3 rounded-full overflow-hidden border border-amber-900/30 ml-auto">
+          <div id="battery-bar" class="bg-amber-400 h-full w-full transition-all duration-300"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Center Crosshair & Objectives -->
+    <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-center pointer-events-none">
+      <div class="w-2 h-2 bg-red-500/80 rounded-full mx-auto mb-2 shadow-[0_0_8px_rgba(255,0,0,0.8)]"></div>
+      <div id="objective-text" class="text-xs text-gray-400 tracking-wider bg-black/40 px-3 py-1 rounded border border-gray-800">
+        Explora el búnker y encuentra la salida
+      </div>
+    </div>
+
+    <!-- Mobile Controls Overlay -->
+    <div class="flex justify-between items-end w-full pb-4">
+      <!-- Joystick zone (Left side) -->
+      <div id="joystick-zone" class="touch-area w-36 h-36 bg-white/5 border border-white/20 rounded-full relative flex items-center justify-center active:bg-white/10">
+        <div id="joystick-knob" class="w-14 h-14 bg-red-600/50 border border-red-400 rounded-full transition-transform duration-75"></div>
+      </div>
+
+      <!-- Action Buttons (Right side) -->
+      <div class="flex gap-3 touch-area">
+        <button id="btn-flashlight" class="w-16 h-16 bg-amber-900/40 border border-amber-500/50 rounded-full flex items-center justify-center text-amber-300 active:scale-95 transition-transform backdrop-blur-sm">
+          <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+          </svg>
+        </button>
+        <button id="btn-sprint" class="w-16 h-16 bg-red-900/40 border border-red-500/50 rounded-full flex items-center justify-center text-red-300 active:scale-95 transition-transform backdrop-blur-sm">
+          <span class="font-bold text-xs">RUN</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Start Screen Overlay -->
+  <div id="start-screen" class="fixed inset-0 bg-black/90 z-50 flex flex-col items-center justify-center p-6 text-center backdrop-blur-md">
+    <div class="max-w-md w-full border border-red-900/60 bg-black/80 p-8 rounded-lg shadow-[0_0_50px_rgba(180,0,0,0.3)]">
+      <h1 class="text-4xl font-extrabold text-red-600 mb-2 tracking-wider scary-text">BÚNKER TERROR 3D</h1>
+      <p class="text-gray-400 text-sm mb-6">Survival Horror Subterráneo</p>
+      
+      <div class="text-xs text-gray-400 text-left bg-gray-950 p-4 rounded border border-gray-800 mb-6 space-y-2">
+        <p class="text-red-400 font-bold">Controles:</p>
+        <p>• <span class="text-white">PC:</span> Teclas W, A, S, D para moverte, Mover mouse para mirar.</p>
+        <p>• <span class="text-white">Móvil:</span> Joystick izquierdo para moverte, desliza la derecha para mirar.</p>
+        <p>• Evita la entidad que merodea en las sombras.</p>
+      </div>
+
+      <button id="btn-start" class="w-full py-4 bg-red-700 hover:bg-red-600 active:bg-red-800 text-white font-bold rounded tracking-widest transition shadow-[0_0_15px_rgba(255,0,0,0.5)]">
+        ENTRAR AL BÚNKER
+      </button>
+    </div>
+  </div>
+
+  <script>
+    // --- Global Game State ---
+    let scene, camera, renderer;
+    let ambientLight, flashlight, cameraTargetLight;
+    let player = {
+      position: new THREE.Vector3(0, 1.6, 0),
+      rotation: new THREE.Euler(0, 0, 0, 'YXZ'),
+      speed: 3.5,
+      sprintMultiplier: 1.8,
+      isSprinting: false,
+      health: 100,
+      battery: 100,
+      flashlightOn: true
+    };
+    let monster;
+    let clock = new THREE.Clock();
+    let moveState = { forward: 0, right: 0 };
+    let touchLookId = null;
+    let lastTouchX = 0, lastTouchY = 0;
+    let walls = [];
+
+    // --- Procedural Textures ---
+    function createWallTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512; canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#18181c';
+      ctx.fillRect(0, 0, 512, 512);
+      
+      // Noise & Rust details
+      for (let i = 0; i < 3000; i++) {
+        ctx.fillStyle = Math.random() > 0.5 ? 'rgba(40,40,45,0.15)' : 'rgba(5,5,8,0.3)';
+        ctx.fillRect(Math.random() * 512, Math.random() * 512, Math.random() * 4, Math.random() * 4);
+      }
+      // Metal panel seams
+      ctx.strokeStyle = '#0d0d10';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(0, 0, 512, 512);
+      ctx.strokeRect(0, 0, 256, 512);
+      
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.wrapS = THREE.RepeatWrapping;
+      texture.wrapT = THREE.RepeatWrapping;
+      return texture;
+    }
+
+    function createFloorTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512; canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#0f0f12';
+      ctx.fillRect(0, 0, 512, 512);
+      
+      // Concrete grid lines
+      ctx.strokeStyle = '#222228';
+      ctx.lineWidth = 6;
+      for (let i = 0; i <= 512; i += 128) {
+        ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 512); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(512, i); ctx.stroke();
+      }
+      
+      // Grime patches
+      for (let i = 0; i < 40; i++) {
+        ctx.fillStyle = 'rgba(0,0,0,0.4)';
+        ctx.beginPath();
+        ctx.arc(Math.random() * 512, Math.random() * 512, Math.random() * 50 + 10, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.wrapS = THREE.RepeatWrapping;
+      texture.wrapT = THREE.RepeatWrapping;
+      return texture;
+    }
+
+    // --- Initialization ---
+    function init() {
+      const container = document.getElementById('canvas-container');
+
+      // 1. Scene Setup
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x050508);
+      scene.fog = new THREE.FogExp2(0x050508, 0.08);
+
+      // 2. Camera Setup
+      camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 100);
+      camera.position.set(0, 1.6, 0);
+      scene.add(camera);
+
+      // 3. Renderer Setup
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      container.appendChild(renderer.domElement);
+
+      // 4. Lighting Setup (Crucial visibility fix)
+      // Ambient Light 0.6 as requested
+      ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+      scene.add(ambientLight);
+
+      // Flashlight (SpotLight on Camera)
+      flashlight = new THREE.SpotLight(0xfff5ea, 3, 25, Math.PI / 5, 0.4, 1);
+      flashlight.position.set(0, 0, 0);
+      flashlight.castShadow = true;
+      
+      const flashlightTarget = new THREE.Object3D();
+      flashlightTarget.position.set(0, 0, -1);
+      camera.add(flashlightTarget);
+      flashlight.target = flashlightTarget;
+      camera.add(flashlight);
+
+      // Red Emergency Alarm Lights in Corridor
+      const alarmLight = new THREE.PointLight(0xff0000, 1.5, 12);
+      alarmLight.position.set(0, 2.5, -10);
+      scene.add(alarmLight);
+
+      // 5. Build Environment (Bunker Corridors)
+      buildBunker();
+
+      // 6. Build Monster
+      buildMonster();
+
+      // 7. Setup Controls & Listeners
+      setupInputHandlers();
+      window.addEventListener('resize', onWindowResize);
+
+      // Start animation loop
+      animate();
+    }
+
+    function buildBunker() {
+      const wallTex = createWallTexture();
+      const floorTex = createFloorTexture();
+      
+      wallTex.repeat.set(2, 1);
+      floorTex.repeat.set(10, 10);
+
+      const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.8, metalness: 0.2 });
+      const floorMat = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.6, metalness: 0.1 });
+      const ceilingMat = new THREE.MeshStandardMaterial({ color: 0x111115, roughness: 0.9 });
+
+      // Floor
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(50, 50), floorMat);
+      floor.rotation.x = -Math.PI / 2;
+      floor.receiveShadow = true;
+      scene.add(floor);
+
+      // Ceiling
+      const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(50, 50), ceilingMat);
+      ceiling.position.y = 3.5;
+      ceiling.rotation.x = Math.PI / 2;
+      scene.add(ceiling);
+
+      // Corridor Layout (Walls array for simple collision)
+      const wallGeom = new THREE.BoxGeometry(1, 3.5, 1);
+      
+      const mapLayout = [
+        "11111111111111111111",
+        "10000010000000000001",
+        "10111010111111111101",
+        "10100010000100000101",
+        "10101111110101110101",
+        "10001000010001000101",
+        "11101011010111010101",
+        "10000010000100010001",
+        "10111110111101111101",
+        "10000000100000000001",
+        "11111111111111111111"
+      ];
+
+      const tileSize = 3;
+      const offsetX = (mapLayout[0].length * tileSize) / 2;
+      const offsetZ = (mapLayout.length * tileSize) / 2;
+
+      for (let r = 0; r < mapLayout.length; r++) {
+        for (let c = 0; c < mapLayout[r].length; c++) {
+          if (mapLayout[r][c] === '1') {
+            const wall = new THREE.Mesh(new THREE.BoxGeometry(tileSize, 3.5, tileSize), wallMat);
+            wall.position.set(c * tileSize - offsetX, 1.75, r * tileSize - offsetZ);
+            wall.castShadow = true;
+            wall.receiveShadow = true;
+            scene.add(wall);
+            walls.push(new THREE.Box3().setFromObject(wall));
+          }
+        }
+      }
+
+      // Decorative Props (Rusty Barrels)
+      const barrelGeom = new THREE.CylinderGeometry(0.4, 0.4, 1.2, 12);
+      const barrelMat = new THREE.MeshStandardMaterial({ color: 0x552211, roughness: 0.5, metalness: 0.7 });
+      
+      for (let i = 0; i < 8; i++) {
+        const barrel = new THREE.Mesh(barrelGeom, barrelMat);
+        barrel.position.set((Math.random() - 0.5) * 20, 0.6, (Math.random() - 0.5) * 20);
+        barrel.castShadow = true;
+        scene.add(barrel);
+      }
+    }
+
+    function buildMonster() {
+      // Dark creepy slender creature
+      const monsterGroup = new THREE.Group();
+      
+      const bodyMat = new THREE.MeshBasicMaterial({ color: 0x020202 });
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff0000 });
+
+      // Body
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.1, 2.4, 8), bodyMat);
+      body.position.y = 1.2;
+      monsterGroup.add(body);
+
+      // Head
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.25, 8, 8), bodyMat);
+      head.position.y = 2.5;
+      monsterGroup.add(head);
+
+      // Glowing Eyes
+      const leftEye = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), eyeMat);
+      leftEye.position.set(-0.08, 2.55, -0.2);
+      const rightEye = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), eyeMat);
+      rightEye.position.set(0.08, 2.55, -0.2);
+      monsterGroup.add(leftEye, rightEye);
+
+      // Red Glow Light around monster
+      const monsterLight = new THREE.PointLight(0xff0000, 1, 4);
+      monsterLight.position.set(0, 2, 0);
+      monsterGroup.add(monsterLight);
+
+      monsterGroup.position.set(0, 0, -12);
+      scene.add(monsterGroup);
+      monster = monsterGroup;
+    }
+
+    // --- Input & Touch Handler ---
+    function setupInputHandlers() {
+      // Keyboard
+      const onKeyDown = (e) => {
+        switch (e.code) {
+          case 'KeyW': case 'ArrowUp': moveState.forward = 1; break;
+          case 'KeyS': case 'ArrowDown': moveState.forward = -1; break;
+          case 'KeyA': case 'ArrowLeft': moveState.right = -1; break;
+          case 'KeyD': case 'ArrowRight': moveState.right = 1; break;
+          case 'ShiftLeft': player.isSprinting = true; break;
+          case 'KeyF': toggleFlashlight(); break;
+        }
+      };
+      const onKeyUp = (e) => {
+        switch (e.code) {
+          case 'KeyW': case 'ArrowUp': if (moveState.forward === 1) moveState.forward = 0; break;
+          case 'KeyS': case 'ArrowDown': if (moveState.forward === -1) moveState.forward = 0; break;
+          case 'KeyA': case 'ArrowLeft': if (moveState.right === -1) moveState.right = 0; break;
+          case 'KeyD': case 'ArrowRight': if (moveState.right === 1) moveState.right = 0; break;
+          case 'ShiftLeft': player.isSprinting = false; break;
+        }
+      };
+      window.addEventListener('keydown', onKeyDown);
+      window.addEventListener('keyup', onKeyUp);
+
+      // Touch / Mouse Rotation Controls
+      let isPointerDown = false;
+      let prevX = 0, prevY = 0;
+
+      const canvasContainer = document.getElementById('canvas-container');
+
+      // Mouse drag look (Desktop fallback)
+      canvasContainer.addEventListener('mousedown', (e) => {
+        isPointerDown = true;
+        prevX = e.clientX;
+        prevY = e.clientY;
+      });
+      window.addEventListener('mouseup', () => isPointerDown = false);
+      window.addEventListener('mousemove', (e) => {
+        if (!isPointerDown) return;
+        const deltaX = e.clientX - prevX;
+        const deltaY = e.clientY - prevY;
+        prevX = e.clientX;
+        prevY = e.clientY;
+
+        player.rotation.y -= deltaX * 0.003;
+        player.rotation.x -= deltaY * 0.003;
+        player.rotation.x = Math.max(-Math.PI / 2.5, Math.min(Math.PI / 2.5, player.rotation.x));
+      });
+
+      // Mobile Touch Look (Right side of screen)
+      window.addEventListener('touchstart', (e) => {
+        for (let touch of e.changedTouches) {
+          if (touch.clientX > window.innerWidth / 2 && touchLookId === null) {
+            touchLookId = touch.identifier;
+            lastTouchX = touch.clientX;
+            lastTouchY = touch.clientY;
+          }
+        }
+      });
+
+      window.addEventListener('touchmove', (e) => {
+        for (let touch of e.changedTouches) {
+          if (touch.identifier === touchLookId) {
+            const deltaX = touch.clientX - lastTouchX;
+            const deltaY = touch.clientY - lastTouchY;
+            lastTouchX = touch.clientX;
+            lastTouchY = touch.clientY;
+
+            player.rotation.y -= deltaX * 0.004;
+            player.rotation.x -= deltaY * 0.004;
+            player.rotation.x = Math.max(-Math.PI / 2.5, Math.min(Math.PI / 2.5, player.rotation.x));
+          }
+        }
+      });
+
+      const resetTouchLook = (e) => {
+        for (let touch of e.changedTouches) {
+          if (touch.identifier === touchLookId) {
+            touchLookId = null;
+          }
+        }
+      };
+      window.addEventListener('touchend', resetTouchLook);
+      window.addEventListener('touchcancel', resetTouchLook);
+
+      // Mobile Joystick Implementation
+      const joystickZone = document.getElementById('joystick-zone');
+      const joystickKnob = document.getElementById('joystick-knob');
+      let joystickTouchId = null;
+      let joyCenterX = 0, joyCenterY = 0;
+
+      joystickZone.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        const touch = e.changedTouches[0];
+        joystickTouchId = touch.identifier;
+        const rect = joystickZone.getBoundingClientRect();
+        joyCenterX = rect.left + rect.width / 2;
+        joyCenterY = rect.top + rect.height / 2;
+      });
+
+      joystickZone.addEventListener('touchmove', (e) => {
+        e.preventDefault();
+        for (let touch of e.changedTouches) {
+          if (touch.identifier === joystickTouchId) {
+            const dx = touch.clientX - joyCenterX;
+            const dy = touch.clientY - joyCenterY;
+            const dist = Math.min(Math.hypot(dx, dy), 40);
+            const angle = Math.atan2(dy, dx);
+
+            const knobX = Math.cos(angle) * dist;
+            const knobY = Math.sin(angle) * dist;
+            joystickKnob.style.transform = `translate(${knobX}px, ${knobY}px)`;
+
+            moveState.right = knobX / 40;
+            moveState.forward = -knobY / 40;
+          }
+        }
+      });
+
+      const resetJoystick = (e) => {
+        for (let touch of e.changedTouches) {
+          if (touch.identifier === joystickTouchId) {
+            joystickTouchId = null;
+            joystickKnob.style.transform = 'translate(0px, 0px)';
+            moveState.forward = 0;
+            moveState.right = 0;
+          }
+        }
+      };
+      joystickZone.addEventListener('touchend', resetJoystick);
+      joystickZone.addEventListener('touchcancel', resetJoystick);
+
+      // Flashlight & Sprint Buttons
+      document.getElementById('btn-flashlight').addEventListener('click', toggleFlashlight);
+      const sprintBtn = document.getElementById('btn-sprint');
+      sprintBtn.addEventListener('touchstart', (e) => { e.preventDefault(); player.isSprinting = true; });
+      sprintBtn.addEventListener('touchend', (e) => { e.preventDefault(); player.isSprinting = false; });
+      sprintBtn.addEventListener('mousedown', () => player.isSprinting = true);
+      sprintBtn.addEventListener('mouseup', () => player.isSprinting = false);
+
+      // Start Game Button
+      document.getElementById('btn-start').addEventListener('click', () => {
+        document.getElementById('start-screen').style.display = 'none';
+        document.getElementById('hud').classList.remove('opacity-0');
+      });
+    }
+
+    function toggleFlashlight() {
+      player.flashlightOn = !player.flashlightOn;
+      flashlight.visible = player.flashlightOn;
+    }
+
+    function onWindowResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    // --- Main Game Loop ---
+    function animate() {
+      requestAnimationFrame(animate);
+
+      const delta = clock.getDelta();
+
+      // Update Player Rotation
+      camera.quaternion.setFromEuler(player.rotation);
+
+      // Calculate Player Movement Vector
+      const actualSpeed = player.speed * (player.isSprinting ? player.sprintMultiplier : 1.0) * delta;
+      
+      const moveVector = new THREE.Vector3();
+      if (moveState.forward !== 0 || moveState.right !== 0) {
+        const forwardDir = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), player.rotation.y);
+        const rightDir = new THREE.Vector3(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), player.rotation.y);
+        
+        moveVector.addScaledVector(forwardDir, moveState.forward);
+        moveVector.addScaledVector(rightDir, moveState.right);
+        moveVector.normalize().multiplyScalar(actualSpeed);
+      }
+
+      // Apply Movement & Collision check
+      const nextPos = camera.position.clone().add(moveVector);
+      let canMove = true;
+      const playerBox = new THREE.Box3().setFromCenterAndSize(nextPos, new THREE.Vector3(0.6, 1.8, 0.6));
+
+      for (let wallBox of walls) {
+        if (playerBox.intersectsBox(wallBox)) {
+          canMove = false;
+          break;
+        }
+      }
+
+      if (canMove) {
+        camera.position.copy(nextPos);
+        camera.position.y = 1.6 + Math.sin(clock.getElapsedTime() * (player.isSprinting ? 12 : 6)) * 0.03; // Head bob
+      }
+
+      // Update Battery Drain
+      if (player.flashlightOn && player.battery > 0) {
+        player.battery -= delta * 0.8;
+        document.getElementById('battery-bar').style.width = `${Math.max(0, player.battery)}%`;
+        if (player.battery <= 0) {
+          player.flashlightOn = false;
+          flashlight.visible = false;
+        }
+      }
+
+      // Monster AI (Simple Stalking)
+      if (monster) {
+        const distToPlayer = monster.position.distanceTo(camera.position);
+        monster.lookAt(camera.position.x, monster.position.y, camera.position.z);
+        
+        if (distToPlayer > 1.5) {
+          monster.translateZ(1.2 * delta);
+        } else {
+          // Damage Player
+          player.health = Math.max(0, player.health - delta * 30);
+          document.getElementById('health-bar').style.width = `${player.health}%`;
+          
+          const vignette = document.getElementById('vignette');
+          vignette.style.opacity = '1';
+          setTimeout(() => vignette.style.opacity = '0', 200);
+
+          if (player.health <= 0) {
+            alert('¡HAS SIDO ATRAPADO EN LAS SOMBRAS!');
+            player.health = 100;
+            camera.position.set(0, 1.6, 0);
+            monster.position.set(0, 0, -12);
+          }
+        }
+      }
+
+      // Render Scene
+      renderer.render(scene, camera);
+    }
+
+    // Start on DOM Load
+    window.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
