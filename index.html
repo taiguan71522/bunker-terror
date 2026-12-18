@@ -9,23 +9,6 @@
   <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
   <style>
     body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; user-select: none; -webkit-user-select: none; touch-action: none; background: #000; font-family: monospace; }
-    #canvas-container { width: 100vw; height: 100vh; position: absolute; top: 0; left: 0; z-index: 1; cursor: grab; }
+    #canvas-container { width: 100vw; height: 100vh; position: absolute; top: 0; left: 0; z-index: 5; cursor: grab; }
     #canvas-container:active { cursor: grabbing; }
-    .vignette-damage { position: fixed; inset: 0; pointer-events: none; z-index: 20; transition: opacity 0.3s; opacity: 0; box-shadow: inset 0 0 100px rgba(255, 0, 0, 0.8), inset 0 0 200px rgba(150, 0, 0, 0.9); }
-    .vignette-damage.heavy { opacity: 1; animation: pulse-blood 1s infinite alternate; }
-    @keyframes pulse-blood { 0% { box-shadow: inset 0 0 80px rgba(255, 0, 0, 0.7); } 100% { box-shadow: inset 0 0 160px rgba(255, 0, 0, 1); } }
-    .touch-btn { background: rgba(20, 20, 30, 0.65); border: 2px solid rgba(255, 255, 255, 0.2); backdrop-filter: blur(4px); }
-    .joystick-zone { width: 120px; height: 120px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.25); background: rgba(0,0,0,0.3); position: absolute; }
-    .joystick-knob { width: 50px; height: 50px; border-radius: 50%; background: rgba(56, 189, 248, 0.6); position: absolute; top: 35px; left: 35px; }
-  </style>
-</head>
-<body class="text-white">
-
-  <!-- 3D Canvas -->
-  <div id="canvas-container"></div>
-
-  <!-- Vignette FX -->
-  <div id="damage-vignette" class="vignette-damage"></div>
-
-  <!-- AdMob Banner Reserve Space (Bottom 60px) -->
-  <div id="admob-banner-container" class="fixed bottom-0 left-0 right-0 h-[60px] bg-black/90 border-t border-slate-800 z-50 flex items
+    .vignette-damage { position: fixed; inset: 0; pointer-events: none; z-index: 20; transition: opacity 0.3s; opacity: 0; box-shadow: inset 0 0 100px rgba(255, 0, 0,
