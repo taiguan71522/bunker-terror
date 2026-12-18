@@ -109,9 +109,12 @@
       </div>
     </div>
 
-    <!-- Center Crosshair Only -->
+    <!-- Center Crosshair & Objectives -->
     <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-center pointer-events-none">
-      <div class="w-1.5 h-1.5 bg-red-500/80 rounded-full mx-auto shadow-[0_0_8px_rgba(255,0,0,0.8)]"></div>
+      <div class="w-1.5 h-1.5 bg-red-500/80 rounded-full mx-auto mb-2 shadow-[0_0_8px_rgba(255,0,0,0.8)]"></div>
+      <div id="objective-text" class="text-xs text-gray-200 tracking-wider bg-black/75 px-4 py-2 rounded border border-gray-700 backdrop-blur-sm shadow-lg">
+        Explora las zonas abiertas del búnker. Usa las escaleras abiertas centrales o el ascensor.
+      </div>
     </div>
 
     <!-- Mobile Controls Overlay -->
@@ -148,7 +151,7 @@
   <div id="start-screen" class="fixed inset-0 bg-black/90 z-50 flex flex-col items-center justify-center p-6 text-center backdrop-blur-md">
     <div class="max-w-md w-full border border-red-900/80 bg-black/85 p-8 rounded-lg shadow-[0_0_50px_rgba(180,0,0,0.4)]">
       <h1 class="text-4xl font-extrabold text-red-600 mb-2 tracking-wider scary-text">BÚNKER TERROR 3D</h1>
-      <p class="text-amber-500 text-xs font-bold uppercase tracking-widest mb-4">Modo Constructor / Exploración</p>
+      <p class="text-amber-500 text-xs font-bold uppercase tracking-widest mb-4">Complejo Iluminado de 4 Pisos</p>
       
       <div class="text-xs text-gray-300 text-left bg-gray-950/90 p-4 rounded border border-gray-800 mb-6 space-y-2">
         <p class="text-red-400 font-bold">Controles:</p>
@@ -193,6 +196,7 @@
       currentFloor: 1
     };
 
+    let monster;
     let clock = new THREE.Clock();
     let moveState = { forward: 0, right: 0 };
     let joystickMoveState = { forward: 0, right: 0 };
@@ -315,15 +319,19 @@
       const rotX = isCeiling ? Math.PI / 2 : -Math.PI / 2;
 
       // Stairwell Opening: X [4.6 to 8.4], Z [-11.8 to -4.2]
+      // 1. West Panel (X: -16 to 4.6 -> Width 20.6, Depth 32, Center X = -5.7)
       const p1 = new THREE.Mesh(new THREE.PlaneGeometry(20.6, 32), material);
       p1.position.set(-5.7, 0, 0);
 
+      // 2. East Panel (X: 8.4 to 16 -> Width 7.6, Depth 32, Center X = 12.2)
       const p2 = new THREE.Mesh(new THREE.PlaneGeometry(7.6, 32), material);
       p2.position.set(12.2, 0, 0);
 
+      // 3. North Panel (X: 4.6 to 8.4, Z: -16 to -11.8 -> Width 3.8, Depth 4.2, Center Z = -13.9)
       const p3 = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 4.2), material);
       p3.position.set(6.5, 0, -13.9);
 
+      // 4. South Panel (X: 4.6 to 8.4, Z: -4.2 to 16 -> Width 3.8, Depth 20.2, Center Z = 5.9)
       const p4 = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 20.2), material);
       p4.position.set(6.5, 0, 5.9);
 
@@ -372,10 +380,13 @@
       // 6. Build Elevator System
       buildElevatorSystem();
 
-      // 7. Build Clean Single Stairwell System per Floor
+      // 7. Build Open Central Stairwell (Floors 1-4 connected)
       buildCentralStairwell();
 
-      // 8. Input & Resizing Setup
+      // 8. Build Monster Stalker
+      buildMonster();
+
+      // 9. Input & Resizing Setup
       setupInputHandlers();
       window.addEventListener('resize', onWindowResize);
 
@@ -526,7 +537,7 @@
       group.add(fixture, light);
     }
 
-    // --- Clean Single Stairwell System per Floor with Solid Ramps ---
+    // --- Open Central Stairwell ---
     function buildCentralStairwell() {
       const stairGroup = new THREE.Group();
       stairGroup.position.set(6.5, 0, -8);
@@ -546,7 +557,6 @@
         const isOdd = (f % 2 === 1);
         const zDirection = isOdd ? -1 : 1;
 
-        // Build single clean visual staircase per floor span
         for (let i = 0; i < numStepsPerFloor; i++) {
           const stepY = startY - (i * stepHeight) - (stepHeight / 2);
           const stepZ = (isOdd ? 2.8 : -2.8) + (i * stepDepth * zDirection);
@@ -556,7 +566,7 @@
           stairGroup.add(step);
         }
 
-        // Clean yellow safety handrails
+        // Railings
         const railL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, numStepsPerFloor * stepDepth * 1.05), railMat);
         railL.position.set(-stepWidth / 2, startY - FLOOR_HEIGHT / 2 + 0.9, 0);
         railL.rotation.x = Math.atan2(-FLOOR_HEIGHT, numStepsPerFloor * stepDepth * zDirection);
@@ -566,7 +576,7 @@
 
         stairGroup.add(railL, railR);
 
-        // Precise Solid Ramp Physics Mapping for smooth walking up/down
+        // Precise Stair Ramp Physics Mapping
         const startZ = isOdd ? -5.2 : -10.8;
         const endZ = isOdd ? -10.8 : -5.2;
 
@@ -590,10 +600,12 @@
       // Side Wall Collision to prevent stepping off stairs sideways
       for (let f = 0; f < NUM_FLOORS; f++) {
         const yOff = FLOOR_Y[f] + 2.0;
+        // West side protection wall with landing entrance
         walls.push(new THREE.Box3().setFromCenterAndSize(
           new THREE.Vector3(4.5, yOff, -8.5),
           new THREE.Vector3(0.3, 4.0, 5.0)
         ));
+        // East side protection wall
         walls.push(new THREE.Box3().setFromCenterAndSize(
           new THREE.Vector3(8.5, yOff, -8.0),
           new THREE.Vector3(0.3, 4.0, 8.0)
@@ -715,6 +727,33 @@
       if (elevatorState.isMoving) return;
       elevatorState.targetFloor = floorNum;
       elevatorState.isMoving = true;
+    }
+
+    // --- Monster AI ---
+    function buildMonster() {
+      const monsterGroup = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.9 });
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff0000 });
+
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.2, 2.8, 10), bodyMat);
+      body.position.y = 1.4;
+      monsterGroup.add(body);
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 10), bodyMat);
+      head.position.y = 2.9;
+      monsterGroup.add(head);
+
+      const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), eyeMat); eyeL.position.set(-0.1, 2.95, -0.26);
+      const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), eyeMat); eyeR.position.set(0.1, 2.95, -0.26);
+      monsterGroup.add(eyeL, eyeR);
+
+      const monsterLight = new THREE.PointLight(0xff0000, 1.5, 6);
+      monsterLight.position.set(0, 2.5, 0);
+      monsterGroup.add(monsterLight);
+
+      monsterGroup.position.set(0, FLOOR_Y[0], -4);
+      scene.add(monsterGroup);
+      monster = monsterGroup;
     }
 
     // --- Actions ---
@@ -933,7 +972,7 @@
 
     function onWindowResize() {
       camera.aspect = window.innerWidth / window.innerHeight;
-      camera.updateProjectionMatrix();
+      camera.updatePointerMatrix ? camera.updatePointerMatrix() : camera.updateProjectionMatrix();
       renderer.setSize(window.innerWidth, window.innerHeight);
     }
 
@@ -1072,8 +1111,40 @@
 
       // Battery Drain Management
       if (player.flashlightOn && player.battery > 0) {
-        player.battery -= delta * 0.2;
+        player.battery -= delta * 0.5;
         document.getElementById('battery-bar').style.width = `${Math.max(0, player.battery)}%`;
+        if (player.battery <= 0) {
+          player.flashlightOn = false;
+          flashlight.visible = false;
+        }
+      }
+
+      // Monster Stalker AI & Attack Detection
+      if (monster) {
+        const targetMonsterY = FLOOR_Y[player.currentFloor - 1];
+        monster.position.y += (targetMonsterY - monster.position.y) * 2.5 * delta;
+
+        const distToPlayer = monster.position.distanceTo(camera.position);
+        monster.lookAt(camera.position.x, monster.position.y, camera.position.z);
+
+        if (distToPlayer > 1.8) {
+          monster.translateZ(1.5 * delta);
+        } else {
+          player.health = Math.max(0, player.health - delta * 40);
+          document.getElementById('health-bar').style.width = `${player.health}%`;
+
+          const vignette = document.getElementById('vignette');
+          vignette.style.opacity = '1';
+          setTimeout(() => vignette.style.opacity = '0', 150);
+
+          if (player.health <= 0) {
+            alert('¡EL MONSTRUO TE HA ATRAPADO!');
+            player.health = 100;
+            player.position.set(0, FLOOR_Y[0], 2);
+            camera.position.set(0, player.standHeight, 2);
+            monster.position.set(0, FLOOR_Y[0], -4);
+          }
+        }
       }
 
       // Render Active Scene
