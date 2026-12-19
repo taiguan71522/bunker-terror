@@ -109,12 +109,9 @@
       </div>
     </div>
 
-    <!-- Center Crosshair & Objectives -->
+    <!-- Center Crosshair -->
     <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-center pointer-events-none">
       <div class="w-1.5 h-1.5 bg-red-500/80 rounded-full mx-auto mb-2 shadow-[0_0_8px_rgba(255,0,0,0.8)]"></div>
-      <div id="objective-text" class="text-xs text-gray-200 tracking-wider bg-black/75 px-4 py-2 rounded border border-gray-700 backdrop-blur-sm shadow-lg">
-        Explora las zonas abiertas del búnker. Usa las escaleras abiertas centrales o el ascensor.
-      </div>
     </div>
 
     <!-- Mobile Controls Overlay -->
@@ -210,6 +207,10 @@
     let elevatorCar, elevatorLight;
     let elevatorState = { currentFloor: 1, targetFloor: 1, isMoving: false };
     let flickeringLights = [];
+
+    // Exterior Terrace & Door State
+    let exteriorDoorOpen = false;
+    let exteriorDoorMesh;
 
     // Gamepad state handling
     let lgGamepadData = { axes: [0, 0, 0, 0], buttons: [] };
@@ -448,6 +449,9 @@
         } else if (f === 3) {
           createLargeDoorway(floorGroup, -5, 0, "CONTROL CENTRAL", 0xff2200, frameMat);
           createControlFurniture(floorGroup);
+
+          // Exterior Terrace Setup on Floor 4 (North Wall opening at X: 16)
+          createExteriorTerrace(floorGroup, wallMat, floorMat);
         }
 
         // Corridor Fluorescent Ceiling Lights
@@ -701,6 +705,44 @@
       ));
     }
 
+    // Exterior Terrace & Exit Door Builder for Floor 4
+    function createExteriorTerrace(group, wallMat, floorMat) {
+      // 1. Exterior Terrace Floor Platform (Extends outward from East Wall at X:16, Z:0)
+      const terraceFloor = new THREE.Mesh(new THREE.PlaneGeometry(12, 16), floorMat);
+      terraceFloor.rotation.x = -Math.PI / 2;
+      terraceFloor.position.set(22, 0, 0);
+      group.add(terraceFloor);
+
+      // Terrace Safety Railings
+      const railMat = new THREE.MeshStandardMaterial({ color: 0xcccccc, metalness: 0.8, roughness: 0.2 });
+      const r1 = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.2, 16), railMat); r1.position.set(28, 0.6, 0);
+      const r2 = new THREE.Mesh(new THREE.BoxGeometry(12, 1.2, 0.2), railMat); r2.position.set(22, 0.6, -8);
+      const r3 = new THREE.Mesh(new THREE.BoxGeometry(12, 1.2, 0.2), railMat); r3.position.set(22, 0.6, 8);
+      group.add(r1, r2, r3);
+
+      // Walkable physics for the terrace
+      walls.push(new THREE.Box3().setFromCenterAndSize(
+        new THREE.Vector3(28, 2.0 + group.position.y, 0), new THREE.Vector3(0.4, 4.0, 16)
+      ));
+      walls.push(new THREE.Box3().setFromCenterAndSize(
+        new THREE.Vector3(22, 2.0 + group.position.y, -8), new THREE.Vector3(12, 4.0, 0.4)
+      ));
+      walls.push(new THREE.Box3().setFromCenterAndSize(
+        new THREE.Vector3(22, 2.0 + group.position.y, 8), new THREE.Vector3(12, 4.0, 0.4)
+      ));
+
+      // 2. Interactive Metal Door leading to Terrace (East Wall at X: 16, Z: 0)
+      const doorMat = new THREE.MeshStandardMaterial({ color: 0x334455, metalness: 0.8, roughness: 0.3 });
+      exteriorDoorMesh = new THREE.Mesh(new THREE.BoxGeometry(0.3, 2.8, 2.4), doorMat);
+      exteriorDoorMesh.position.set(15.85, 1.4, 0);
+      group.add(exteriorDoorMesh);
+
+      // Outdoor Sun Light & Sky appearance adjustments when near top floor
+      const sunLight = new THREE.DirectionalLight(0xfff5e6, 2.5);
+      sunLight.position.set(30, 20, 10);
+      group.add(sunLight);
+    }
+
     // --- Industrial Elevator Car ---
     function buildElevatorSystem() {
       const metalTex = createConcreteWallTexture();
@@ -729,32 +771,8 @@
       elevatorState.isMoving = true;
     }
 
-    // --- Monster AI ---
-    function buildMonster() {
-      const monsterGroup = new THREE.Group();
-      const bodyMat = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.9 });
-      const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff0000 });
-
-      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.2, 2.8, 10), bodyMat);
-      body.position.y = 1.4;
-      monsterGroup.add(body);
-
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 10), bodyMat);
-      head.position.y = 2.9;
-      monsterGroup.add(head);
-
-      const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), eyeMat); eyeL.position.set(-0.1, 2.95, -0.26);
-      const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), eyeMat); eyeR.position.set(0.1, 2.95, -0.26);
-      monsterGroup.add(eyeL, eyeR);
-
-      const monsterLight = new THREE.PointLight(0xff0000, 1.5, 6);
-      monsterLight.position.set(0, 2.5, 0);
-      monsterGroup.add(monsterLight);
-
-      monsterGroup.position.set(0, FLOOR_Y[0], -4);
-      scene.add(monsterGroup);
-      monster = monsterGroup;
-    }
+    // Monster removed completely as requested.
+    function buildMonster() {}
 
     // --- Actions ---
     function playerJump() {
@@ -773,9 +791,22 @@
       if (distToElevator < 3.5) {
         const elUI = document.getElementById('elevator-ui');
         elUI.classList.toggle('hidden');
-      } else {
-        toggleFlashlight();
+        return;
       }
+
+      // Check distance to Floor 4 Exterior Door (Position on Floor 4 is around X:16, Z:0)
+      if (player.currentFloor === 4) {
+        const distToDoor = Math.hypot(camera.position.x - 16.0, camera.position.z - 0.0);
+        if (distToDoor < 3.5) {
+          exteriorDoorOpen = !exteriorDoorOpen;
+          if (exteriorDoorMesh) {
+            exteriorDoorMesh.position.z = exteriorDoorOpen ? 1.5 : 0;
+          }
+          return;
+        }
+      }
+
+      toggleFlashlight();
     }
 
     function toggleFlashlight() {
@@ -1119,32 +1150,13 @@
         }
       }
 
-      // Monster Stalker AI & Attack Detection
-      if (monster) {
-        const targetMonsterY = FLOOR_Y[player.currentFloor - 1];
-        monster.position.y += (targetMonsterY - monster.position.y) * 2.5 * delta;
-
-        const distToPlayer = monster.position.distanceTo(camera.position);
-        monster.lookAt(camera.position.x, monster.position.y, camera.position.z);
-
-        if (distToPlayer > 1.8) {
-          monster.translateZ(1.5 * delta);
-        } else {
-          player.health = Math.max(0, player.health - delta * 40);
-          document.getElementById('health-bar').style.width = `${player.health}%`;
-
-          const vignette = document.getElementById('vignette');
-          vignette.style.opacity = '1';
-          setTimeout(() => vignette.style.opacity = '0', 150);
-
-          if (player.health <= 0) {
-            alert('¡EL MONSTRUO TE HA ATRAPADO!');
-            player.health = 100;
-            player.position.set(0, FLOOR_Y[0], 2);
-            camera.position.set(0, player.standHeight, 2);
-            monster.position.set(0, FLOOR_Y[0], -4);
-          }
-        }
+      // Dynamic Sky background update when outside on Piso 4 terrace
+      if (player.currentFloor === 4 && camera.position.x > 15 && exteriorDoorOpen) {
+        scene.background.set(0x87ceeb); // Clear bright blue sky
+        if (scene.fog) scene.fog.color.set(0x87ceeb);
+      } else {
+        scene.background.set(0x0c0f14); // Dark bunker atmosphere
+        if (scene.fog) scene.fog.color.set(0x0c0f14);
       }
 
       // Render Active Scene
@@ -1153,6 +1165,34 @@
 
     // Initialize on DOM Load
     window.addEventListener('DOMContentLoaded', init);
+
+    // --- Parche Quirúrgico: Limpieza y Prevención de Congelación en Iframe / Vista Previa ---
+    function safeUpdateIframePreview(iframeElement, newHtmlCode) {
+      if (!iframeElement) return;
+
+      // 1. Validar integridad del bloque HTML devuelto por la IA
+      const trimmedHtml = newHtmlCode ? newHtmlCode.trim() : '';
+      if (!trimmedHtml.endsWith('</html>')) {
+        console.warn('⚠️ Código incompleto por longitud: usa Parche Rápido');
+        alert('⚠️ Código incompleto por longitud: usa Parche Rápido');
+        return;
+      }
+
+      // 2. Limpiar srcdoc y forzar destrucción completa de contexto WebGL / Three.js anterior
+      iframeElement.removeAttribute('srcdoc');
+      iframeElement.src = 'about:blank';
+      
+      setTimeout(() => {
+        try {
+          if (iframeElement.contentWindow) {
+            iframeElement.contentWindow.location.reload();
+          }
+        } catch (e) {
+          // Ignorar restricciones de origen cruzado si las hubiera
+        }
+        iframeElement.srcdoc = trimmedHtml;
+      }, 50);
+    }
   </script>
 </body>
 </html>
