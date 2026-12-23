@@ -62,8 +62,28 @@
   <!-- Damage Effect Overlay -->
   <div id="vignette" class="vignette-damage"></div>
 
+  <!-- Hidden File Input for Photos -->
+  <input type="file" id="photo-upload-input" accept="image/*" class="hidden">
+
+  <!-- Floating Frame Editor Panel (Visible when placing/selecting a photo) -->
+  <div id="frame-editor-panel" class="hidden fixed left-6 top-1/2 -translate-y-1/2 bg-black/90 border border-amber-500/70 p-4 rounded-lg z-40 flex flex-col gap-3 backdrop-blur-md shadow-[0_0_20px_rgba(234,179,8,0.3)] pointer-events-auto">
+    <div class="text-xs text-amber-400 font-bold text-center tracking-widest border-b border-amber-800/50 pb-2">EDITOR DE CUADROS</div>
+    <div class="flex flex-col gap-2">
+      <button onclick="snapFrameToWall()" class="px-3 py-2 bg-amber-950/60 hover:bg-amber-600/60 border border-amber-500/50 rounded text-amber-100 font-bold text-xs transition text-left flex items-center justify-between">
+        <span>📌 Pegar a Pared</span>
+      </button>
+      <div class="flex gap-2">
+        <button onclick="scaleFrame(-0.1)" class="flex-1 py-1.5 bg-gray-900 hover:bg-gray-700 border border-gray-600 rounded text-gray-200 font-bold text-xs">- Escala</button>
+        <button onclick="scaleFrame(0.1)" class="flex-1 py-1.5 bg-gray-900 hover:bg-gray-700 border border-gray-600 rounded text-gray-200 font-bold text-xs">+ Escala</button>
+      </div>
+      <button onclick="deleteCurrentFrame()" class="px-3 py-2 bg-red-950/60 hover:bg-red-600/60 border border-red-500/50 rounded text-red-100 font-bold text-xs transition text-center">
+        🗑️ Eliminar Cuadro
+      </button>
+    </div>
+  </div>
+
   <!-- Elevator Control UI (Shown when in Elevator) -->
-  <div id="elevator-ui" class="hidden fixed right-6 top-1/2 -translate-y-1/2 bg-black/85 border border-yellow-500/70 p-4 rounded-lg z-40 flex flex-col gap-3 backdrop-blur-md shadow-[0_0_20px_rgba(234,179,8,0.2)]">
+  <div id="elevator-ui" class="hidden fixed right-6 top-1/2 -translate-y-1/2 bg-black/85 border border-yellow-500/70 p-4 rounded-lg z-40 flex flex-col gap-3 backdrop-blur-md shadow-[0_0_20px_rgba(234,179,8,0.2)] pointer-events-auto">
     <div class="text-xs text-yellow-400 font-bold text-center tracking-widest border-b border-yellow-800/50 pb-2">ASCENSOR INDUSTRIAL</div>
     <div class="grid grid-cols-1 gap-2">
       <button onclick="callElevator(1)" class="px-4 py-2.5 bg-yellow-950/50 hover:bg-yellow-600/60 border border-yellow-500/50 rounded text-yellow-100 font-bold text-sm transition flex items-center justify-between gap-3">
@@ -95,8 +115,11 @@
         </div>
       </div>
 
-      <!-- Status Indicators -->
+      <!-- Status Indicators & Photo Button -->
       <div class="flex gap-2 items-center">
+        <button id="btn-photo-trigger" class="touch-area bg-amber-950/80 hover:bg-amber-800/80 border border-amber-500/60 text-amber-200 text-xs px-3 py-2 rounded backdrop-blur-sm font-bold flex items-center gap-1.5 shadow-lg transition">
+          🖼️ Poner Foto
+        </button>
         <div id="gamepad-badge" class="hidden bg-blue-900/60 border border-blue-500/50 text-blue-300 text-[10px] px-2.5 py-1.5 rounded backdrop-blur-sm font-sans flex items-center gap-1.5">
           <span class="w-2 h-2 rounded-full bg-blue-400 animate-pulse"></span> MANDO CONECTADO
         </div>
@@ -152,7 +175,8 @@
       
       <div class="text-xs text-gray-300 text-left bg-gray-950/90 p-4 rounded border border-gray-800 mb-6 space-y-2">
         <p class="text-red-400 font-bold">Controles:</p>
-        <p>• <span class="text-white">PC:</span> WASD (Moverse), Arrastrar Clic Izq (Mirar 360°), E (Interactuar/Ascensor), F (Linterna Potente), C/Ctrl (Agacharse), Shift (Correr).</p>
+        <p>• <span class="text-white">PC:</span> WASD (Moverse), Arrastrar Clic Izq (Mirar 360°), E (Interactuar/Ascensor), F (Linterna), C/Ctrl (Agacharse), Shift (Correr).</p>
+        <p>• <span class="text-white">Fotos:</span> Clic en "🖼️ Poner Foto" para subir imágenes y colgarlas como cuadros realistas en las paredes.</p>
         <p>• <span class="text-white">Móvil:</span> Joystick izq (Mover), Deslizar mitad der (Cámara 360°), Botones en pantalla.</p>
         <p>• <span class="text-white">Mando PS5/Xbox:</span> Stick Izq (Mover), Stick Der (Mirar), Cuadrado/X (Interactuar/Elevador), Círculo/B (Agacharse), X/A (Saltar), L3 (Correr).</p>
       </div>
@@ -193,7 +217,6 @@
       currentFloor: 1
     };
 
-    let monster;
     let clock = new THREE.Clock();
     let moveState = { forward: 0, right: 0 };
     let joystickMoveState = { forward: 0, right: 0 };
@@ -211,6 +234,10 @@
     // Exterior Terrace & Door State
     let exteriorDoorOpen = false;
     let exteriorDoorMesh;
+
+    // --- Custom Frames State ---
+    let placedFrames = [];
+    let activeSelectedFrame = null;
 
     // Gamepad state handling
     let lgGamepadData = { axes: [0, 0, 0, 0], buttons: [] };
@@ -237,18 +264,47 @@
       canvas.width = 512; canvas.height = 512;
       const ctx = canvas.getContext('2d');
       
-      ctx.fillStyle = '#3a3f47';
+      // Base oscuro ladrillo / carbón
+      ctx.fillStyle = '#221915';
       ctx.fillRect(0, 0, 512, 512);
 
-      for (let i = 0; i < 5000; i++) {
-        const val = Math.random();
-        ctx.fillStyle = val > 0.5 ? 'rgba(90,98,110,0.15)' : 'rgba(20,24,30,0.15)';
-        ctx.fillRect(Math.random() * 512, Math.random() * 512, Math.random() * 4 + 1, Math.random() * 4 + 1);
+      // Dibujar patrón de ladrillos oscuros con alto contraste
+      const brickRows = 16;
+      const brickCols = 8;
+      const rh = 512 / brickRows;
+      const cw = 512 / brickCols;
+
+      for (let r = 0; r < brickRows; r++) {
+        const offset = (r % 2 === 0) ? 0 : cw / 2;
+        for (let c = -1; c < brickCols + 1; c++) {
+          const bx = c * cw + offset;
+          const by = r * rh;
+
+          // Tonos ladrillo oscuro / carbón / marrón desaturado
+          const shades = ['#2b1d1a', '#3a2a27', '#251b17', '#32221e', '#1c1512'];
+          ctx.fillStyle = shades[Math.floor(Math.abs(Math.sin(r * 12.9898 + c * 78.233) * 43758.5453)) % shades.length];
+          ctx.fillRect(bx + 2, by + 2, cw - 4, rh - 4);
+
+          // Detalles de ruido en ladrillo
+          for (let i = 0; i < 15; i++) {
+            ctx.fillStyle = Math.random() > 0.5 ? 'rgba(0,0,0,0.25)' : 'rgba(255,255,255,0.04)';
+            ctx.fillRect(bx + Math.random() * (cw - 4), by + Math.random() * (rh - 4), 2, 2);
+          }
+        }
       }
 
-      ctx.strokeStyle = 'rgba(15, 18, 22, 0.4)';
+      // Juntas de mortero negras y profundas
+      ctx.strokeStyle = '#121212';
       ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.moveTo(0, 256); ctx.lineTo(512, 256); ctx.stroke();
+      for (let r = 0; r <= brickRows; r++) {
+        ctx.beginPath(); ctx.moveTo(0, r * rh); ctx.lineTo(512, r * rh); ctx.stroke();
+      }
+      for (let r = 0; r < brickRows; r++) {
+        const offset = (r % 2 === 0) ? 0 : cw / 2;
+        for (let c = 0; c <= brickCols; c++) {
+          ctx.beginPath(); ctx.moveTo(c * cw + offset, r * rh); ctx.lineTo(c * cw + offset, (r + 1) * rh); ctx.stroke();
+        }
+      }
 
       const texture = new THREE.CanvasTexture(canvas);
       texture.wrapS = THREE.RepeatWrapping;
@@ -261,10 +317,10 @@
       canvas.width = 512; canvas.height = 512;
       const ctx = canvas.getContext('2d');
 
-      ctx.fillStyle = '#22252b';
+      ctx.fillStyle = '#181a1e';
       ctx.fillRect(0, 0, 512, 512);
 
-      ctx.strokeStyle = '#111317';
+      ctx.strokeStyle = '#0a0b0d';
       ctx.lineWidth = 4;
       const tileSize = 64;
       for (let i = 0; i <= 512; i += tileSize) {
@@ -273,7 +329,7 @@
       }
 
       for (let i = 0; i < 30; i++) {
-        ctx.fillStyle = 'rgba(255,255,255,0.03)';
+        ctx.fillStyle = 'rgba(0,0,0,0.15)';
         ctx.beginPath();
         ctx.arc(Math.random() * 512, Math.random() * 512, Math.random() * 50 + 10, 0, Math.PI * 2);
         ctx.fill();
@@ -319,20 +375,15 @@
       const group = new THREE.Group();
       const rotX = isCeiling ? Math.PI / 2 : -Math.PI / 2;
 
-      // Stairwell Opening: X [4.6 to 8.4], Z [-11.8 to -4.2]
-      // 1. West Panel (X: -16 to 4.6 -> Width 20.6, Depth 32, Center X = -5.7)
       const p1 = new THREE.Mesh(new THREE.PlaneGeometry(20.6, 32), material);
       p1.position.set(-5.7, 0, 0);
 
-      // 2. East Panel (X: 8.4 to 16 -> Width 7.6, Depth 32, Center X = 12.2)
       const p2 = new THREE.Mesh(new THREE.PlaneGeometry(7.6, 32), material);
       p2.position.set(12.2, 0, 0);
 
-      // 3. North Panel (X: 4.6 to 8.4, Z: -16 to -11.8 -> Width 3.8, Depth 4.2, Center Z = -13.9)
       const p3 = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 4.2), material);
       p3.position.set(6.5, 0, -13.9);
 
-      // 4. South Panel (X: 4.6 to 8.4, Z: -4.2 to 16 -> Width 3.8, Depth 20.2, Center Z = 5.9)
       const p4 = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 20.2), material);
       p4.position.set(6.5, 0, 5.9);
 
@@ -348,22 +399,24 @@
 
       // 1. Scene Setup
       scene = new THREE.Scene();
-      scene.background = new THREE.Color(0x0c0f14);
-      scene.fog = new THREE.FogExp2(0x0c0f14, 0.018);
+      scene.background = new THREE.Color(0x050709);
+      scene.fog = new THREE.FogExp2(0x050709, 0.022);
 
       // 2. Camera Setup
       camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 60);
       camera.position.set(player.position.x, player.currentEyeHeight, player.position.z);
       scene.add(camera);
 
-      // 3. Renderer Setup
+      // 3. Renderer Setup with tone mapping exposure 0.55
       renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
       renderer.setSize(window.innerWidth, window.innerHeight);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2.0));
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 0.55;
       container.appendChild(renderer.domElement);
 
-      // 4. Clear Horror Lighting Setup
-      ambientLight = new THREE.HemisphereLight(0x8899ac, 0x222630, 0.75);
+      // 4. Clear Horror Lighting Setup (reduced to 25% intensity, warm amber tone)
+      ambientLight = new THREE.HemisphereLight(0x443322, 0x111620, 0.18);
       scene.add(ambientLight);
 
       flashlight = new THREE.SpotLight(0xfffaed, 4.0, 35, Math.PI / 4, 0.4, 1.0);
@@ -384,8 +437,8 @@
       // 7. Build Open Central Stairwell (Floors 1-4 connected)
       buildCentralStairwell();
 
-      // 8. Build Monster Stalker
-      buildMonster();
+      // 8. Setup Photo Upload & Frame System
+      setupPhotoSystem();
 
       // 9. Input & Resizing Setup
       setupInputHandlers();
@@ -403,9 +456,9 @@
       wallTex.repeat.set(3, 1);
       floorTex.repeat.set(10, 10);
 
-      const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.6, metalness: 0.1 });
-      const floorMat = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.5, metalness: 0.2 });
-      const ceilingMat = new THREE.MeshStandardMaterial({ color: 0x252830, roughness: 0.8 });
+      const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.8, metalness: 0.05 });
+      const floorMat = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.6, metalness: 0.1 });
+      const ceilingMat = new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: 0.9 });
       const frameMat = new THREE.MeshStandardMaterial({ color: 0x1a1d24, roughness: 0.4, metalness: 0.5 });
       const metalPropMat = new THREE.MeshStandardMaterial({ color: 0x4a505b, roughness: 0.4, metalness: 0.6 });
 
@@ -414,27 +467,22 @@
         const yOffset = FLOOR_Y[f];
         floorGroup.position.y = yOffset;
 
-        // Base Floor Slab with Rectangular Stairwell Cutout
         const floorMesh = createSlabWithStairHole(floorMat, false, f === NUM_FLOORS - 1);
         floorGroup.add(floorMesh);
 
-        // Ceiling Slab with Rectangular Stairwell Cutout
         const ceilingMesh = createSlabWithStairHole(ceilingMat, true, false);
         ceilingMesh.position.y = 4.0;
         floorGroup.add(ceilingMesh);
 
-        // Floor Outer Perimeter Walls
-        buildWallBox(floorGroup, 0, 2.0, -16, 32, 4.0, 0.6, wallMat); // North
-        buildWallBox(floorGroup, 0, 2.0, 16, 32, 4.0, 0.6, wallMat);  // South
-        buildWallBox(floorGroup, -16, 2.0, 0, 0.6, 4.0, 32, wallMat); // West
-        buildWallBox(floorGroup, 16, 2.0, 0, 0.6, 4.0, 32, wallMat);  // East
+        buildWallBox(floorGroup, 0, 2.0, -16, 32, 4.0, 0.6, wallMat);
+        buildWallBox(floorGroup, 0, 2.0, 16, 32, 4.0, 0.6, wallMat);
+        buildWallBox(floorGroup, -16, 2.0, 0, 0.6, 4.0, 32, wallMat);
+        buildWallBox(floorGroup, 16, 2.0, 0, 0.6, 4.0, 32, wallMat);
 
-        // Central Main Corridor Partition Walls
         buildWallBox(floorGroup, -5, 2.0, -10, 0.5, 4.0, 12, wallMat);
         buildWallBox(floorGroup, -5, 2.0, 10, 0.5, 4.0, 12, wallMat);
         buildWallBox(floorGroup, 5, 2.0, 10, 0.5, 4.0, 12, wallMat);
 
-        // Room Entrances & Illuminated Signs
         if (f === 0) {
           createLargeDoorway(floorGroup, -5, 0, "OFICINAS", 0xff9900, frameMat);
           createOfficeFurniture(floorGroup);
@@ -449,21 +497,16 @@
         } else if (f === 3) {
           createLargeDoorway(floorGroup, -5, 0, "CONTROL CENTRAL", 0xff2200, frameMat);
           createControlFurniture(floorGroup);
-
-          // Exterior Terrace Setup on Floor 4 (North Wall opening at X: 16)
           createExteriorTerrace(floorGroup, wallMat, floorMat);
         }
 
-        // Corridor Fluorescent Ceiling Lights
         createFluorescentLight(floorGroup, 0, 3.8, -8, false);
         createFluorescentLight(floorGroup, 0, 3.8, 0, false);
         createFluorescentLight(floorGroup, 0, 3.8, 8, false);
 
-        // Room Lighting
         createFluorescentLight(floorGroup, -10, 3.8, 0, false);
         createFluorescentLight(floorGroup, 10, 3.8, 4, false);
 
-        // Emergency Red Warning Lights
         createEmergencyRedLight(floorGroup, -15.5, 2.8, -6);
         createEmergencyRedLight(floorGroup, 15.5, 2.8, 6);
 
@@ -507,54 +550,56 @@
 
       group.add(signMeshWest, signMeshEast);
 
-      const signLight = new THREE.PointLight(colorHex, 1.2, 6);
+      // Luces de puerta reducidas al 25% (0.3 de intensidad)
+      const signLight = new THREE.PointLight(colorHex, 0.3, 6);
       signLight.position.set(x, 3.4, z);
       group.add(signLight);
     }
 
     function createFluorescentLight(group, x, y, z, isFlickering = false) {
+      // Paneles del techo con emissiveIntensity muy bajo (0.15) para evitar quemado
       const fixtureMat = new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        emissive: 0xfffae8,
-        emissiveIntensity: 2.2
+        color: 0xcccccc,
+        emissive: 0xffb36b,
+        emissiveIntensity: 0.15
       });
       const fixture = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.12, 0.6), fixtureMat);
       fixture.position.set(x, y, z);
 
-      const light = new THREE.PointLight(0xfffae8, 2.2, 22);
+      // Luces de techo reducidas al 25% con tono cálido tenue o ámbar apagado (0xffb36b, intensidad 0.55)
+      const light = new THREE.PointLight(0xffb36b, 0.55, 18);
       light.position.set(x, y - 0.2, z);
 
       group.add(fixture, light);
       if (isFlickering) {
-        flickeringLights.push({ light, fixtureMat, baseIntensity: 2.2 });
+        flickeringLights.push({ light, fixtureMat, baseIntensity: 0.55 });
       }
     }
 
     function createEmergencyRedLight(group, x, y, z) {
-      const redMat = new THREE.MeshStandardMaterial({ color: 0xff0000, emissive: 0xff0000, emissiveIntensity: 2.0 });
+      const redMat = new THREE.MeshStandardMaterial({ color: 0xaa0000, emissive: 0xff0000, emissiveIntensity: 0.3 });
       const fixture = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 12), redMat);
       fixture.position.set(x, y, z);
 
-      const light = new THREE.PointLight(0xff1100, 1.8, 12);
+      const light = new THREE.PointLight(0xff1100, 0.45, 10);
       light.position.set(x, y, z);
 
       group.add(fixture, light);
     }
 
-    // --- Open Central Stairwell ---
     function buildCentralStairwell() {
       const stairGroup = new THREE.Group();
       stairGroup.position.set(6.5, 0, -8);
 
-      const stepMat = new THREE.MeshStandardMaterial({ color: 0x3a3d45, roughness: 0.5, metalness: 0.5 });
-      const railMat = new THREE.MeshStandardMaterial({ color: 0xebad00, roughness: 0.3, metalness: 0.8 });
+      const stepMat = new THREE.MeshStandardMaterial({ color: 0x2a2d35, roughness: 0.6, metalness: 0.3 });
+      const railMat = new THREE.MeshStandardMaterial({ color: 0x8b6500, roughness: 0.4, metalness: 0.6 });
 
       const numStepsPerFloor = 14;
       const stepWidth = 3.2;
       const stepDepth = 0.4;
       const stepHeight = FLOOR_HEIGHT / numStepsPerFloor;
 
-      stairRamps = []; // Clear and populate ramp physics data
+      stairRamps = [];
 
       for (let f = 0; f < NUM_FLOORS - 1; f++) {
         const startY = FLOOR_Y[f];
@@ -570,7 +615,6 @@
           stairGroup.add(step);
         }
 
-        // Railings
         const railL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, numStepsPerFloor * stepDepth * 1.05), railMat);
         railL.position.set(-stepWidth / 2, startY - FLOOR_HEIGHT / 2 + 0.9, 0);
         railL.rotation.x = Math.atan2(-FLOOR_HEIGHT, numStepsPerFloor * stepDepth * zDirection);
@@ -580,7 +624,6 @@
 
         stairGroup.add(railL, railR);
 
-        // Precise Stair Ramp Physics Mapping
         const startZ = isOdd ? -5.2 : -10.8;
         const endZ = isOdd ? -10.8 : -5.2;
 
@@ -594,22 +637,19 @@
         });
       }
 
-      // Stairwell shaft lights
       for (let f = 0; f < NUM_FLOORS; f++) {
-        const stairLight = new THREE.PointLight(0xffeaad, 2.2, 14);
+        // Luces de escalera reducidas a 0.55
+        const stairLight = new THREE.PointLight(0xffb36b, 0.55, 14);
         stairLight.position.set(6.5, FLOOR_Y[f] + 3.5, -8);
         scene.add(stairLight);
       }
 
-      // Side Wall Collision to prevent stepping off stairs sideways
       for (let f = 0; f < NUM_FLOORS; f++) {
         const yOff = FLOOR_Y[f] + 2.0;
-        // West side protection wall with landing entrance
         walls.push(new THREE.Box3().setFromCenterAndSize(
           new THREE.Vector3(4.5, yOff, -8.5),
           new THREE.Vector3(0.3, 4.0, 5.0)
         ));
-        // East side protection wall
         walls.push(new THREE.Box3().setFromCenterAndSize(
           new THREE.Vector3(8.5, yOff, -8.0),
           new THREE.Vector3(0.3, 4.0, 8.0)
@@ -619,7 +659,6 @@
       scene.add(stairGroup);
     }
 
-    // Detailed Office Furniture (Piso 1)
     function createOfficeFurniture(group) {
       const deskMat = new THREE.MeshStandardMaterial({ color: 0x3d2b1f, roughness: 0.7 });
       const chairMat = new THREE.MeshStandardMaterial({ color: 0x151618, roughness: 0.8 });
@@ -639,7 +678,6 @@
       }
     }
 
-    // Detailed Locker Furniture (Piso 2)
     function createLockerFurniture(group) {
       const lockerMat = new THREE.MeshStandardMaterial({ color: 0x505663, roughness: 0.4, metalness: 0.7 });
       for (let x = -13; x <= -7; x += 1.2) {
@@ -653,7 +691,6 @@
       }
     }
 
-    // Kitchen Counter & Dining (Piso 2)
     function createKitchenFurniture(group) {
       const counterMat = new THREE.MeshStandardMaterial({ color: 0x22252a, roughness: 0.3, metalness: 0.8 });
       const counter = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.0, 6.0), counterMat);
@@ -665,7 +702,6 @@
       ));
     }
 
-    // Warehouse Racks & Crates (Piso 3)
     function createStorageFurniture(group, metalMat) {
       const crateMat = new THREE.MeshStandardMaterial({ color: 0x735233, roughness: 0.8 });
 
@@ -687,10 +723,9 @@
       }
     }
 
-    // Control Consoles & Computer Monitors (Piso 4)
     function createControlFurniture(group) {
       const consoleMat = new THREE.MeshStandardMaterial({ color: 0x181a20, roughness: 0.4 });
-      const screenMat = new THREE.MeshBasicMaterial({ color: 0x00e1ff });
+      const screenMat = new THREE.MeshBasicMaterial({ color: 0x00aacc });
 
       const desk = new THREE.Mesh(new THREE.BoxGeometry(5.0, 1.1, 1.4), consoleMat);
       desk.position.set(-10, 0.55, 0);
@@ -705,22 +740,18 @@
       ));
     }
 
-    // Exterior Terrace & Exit Door Builder for Floor 4
     function createExteriorTerrace(group, wallMat, floorMat) {
-      // 1. Exterior Terrace Floor Platform (Extends outward from East Wall at X:16, Z:0)
       const terraceFloor = new THREE.Mesh(new THREE.PlaneGeometry(12, 16), floorMat);
       terraceFloor.rotation.x = -Math.PI / 2;
       terraceFloor.position.set(22, 0, 0);
       group.add(terraceFloor);
 
-      // Terrace Safety Railings
       const railMat = new THREE.MeshStandardMaterial({ color: 0xcccccc, metalness: 0.8, roughness: 0.2 });
       const r1 = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.2, 16), railMat); r1.position.set(28, 0.6, 0);
       const r2 = new THREE.Mesh(new THREE.BoxGeometry(12, 1.2, 0.2), railMat); r2.position.set(22, 0.6, -8);
       const r3 = new THREE.Mesh(new THREE.BoxGeometry(12, 1.2, 0.2), railMat); r3.position.set(22, 0.6, 8);
       group.add(r1, r2, r3);
 
-      // Walkable physics for the terrace
       walls.push(new THREE.Box3().setFromCenterAndSize(
         new THREE.Vector3(28, 2.0 + group.position.y, 0), new THREE.Vector3(0.4, 4.0, 16)
       ));
@@ -731,22 +762,20 @@
         new THREE.Vector3(22, 2.0 + group.position.y, 8), new THREE.Vector3(12, 4.0, 0.4)
       ));
 
-      // 2. Interactive Metal Door leading to Terrace (East Wall at X: 16, Z: 0)
       const doorMat = new THREE.MeshStandardMaterial({ color: 0x334455, metalness: 0.8, roughness: 0.3 });
       exteriorDoorMesh = new THREE.Mesh(new THREE.BoxGeometry(0.3, 2.8, 2.4), doorMat);
       exteriorDoorMesh.position.set(15.85, 1.4, 0);
       group.add(exteriorDoorMesh);
 
-      // Outdoor Sun Light & Sky appearance adjustments when near top floor
-      const sunLight = new THREE.DirectionalLight(0xfff5e6, 2.5);
+      // Luz exterior reducida al 25% (0.6)
+      const sunLight = new THREE.DirectionalLight(0xfff5e6, 0.6);
       sunLight.position.set(30, 20, 10);
       group.add(sunLight);
     }
 
-    // --- Industrial Elevator Car ---
     function buildElevatorSystem() {
       const metalTex = createConcreteWallTexture();
-      const elevatorMat = new THREE.MeshStandardMaterial({ map: metalTex, roughness: 0.4, metalness: 0.7 });
+      const elevatorMat = new THREE.MeshStandardMaterial({ map: metalTex, roughness: 0.7, metalness: 0.3 });
 
       elevatorCar = new THREE.Group();
       elevatorCar.position.set(0, FLOOR_Y[0], -10);
@@ -758,7 +787,8 @@
       const wallR = new THREE.Mesh(new THREE.BoxGeometry(0.1, 3.2, 3.6), elevatorMat); wallR.position.set(1.8, 1.6, 0);
       const wallB = new THREE.Mesh(new THREE.BoxGeometry(3.6, 3.2, 0.1), elevatorMat); wallB.position.set(0, 1.6, -1.8);
 
-      elevatorLight = new THREE.PointLight(0xffbb33, 2.5, 10);
+      // Luz de ascensor reducida a 0.6
+      elevatorLight = new THREE.PointLight(0xffb36b, 0.6, 10);
       elevatorLight.position.set(0, 2.9, 0);
 
       elevatorCar.add(carFloor, carCeil, wallL, wallR, wallB, elevatorLight);
@@ -771,8 +801,153 @@
       elevatorState.isMoving = true;
     }
 
-    // Monster removed completely as requested.
-    function buildMonster() {}
+    // --- PHOTO UPLOAD & REALISTIC FLAT FRAME SYSTEM ---
+    function setupPhotoSystem() {
+      const uploadBtn = document.getElementById('btn-photo-trigger');
+      const fileInput = document.getElementById('photo-upload-input');
+      const editorPanel = document.getElementById('frame-editor-panel');
+
+      uploadBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        fileInput.click();
+      });
+
+      fileInput.addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = function(evt) {
+          const imageUrl = evt.target.result;
+          const textureLoader = new THREE.TextureLoader();
+          textureLoader.load(imageUrl, (texture) => {
+            texture.colorSpace = THREE.SRGBColorSpace;
+
+            // Calculate precise aspect ratio (base height = 1.1 meters)
+            const imgWidth = texture.image.width || 512;
+            const imgHeight = texture.image.height || 512;
+            const aspect = imgWidth / imgHeight;
+            const frameHeight = 1.1;
+            const frameWidth = frameHeight * Math.max(0.5, Math.min(2.0, aspect));
+
+            // Create flat realistic picture frame group
+            const frameGroup = new THREE.Group();
+
+            // 1. Ultrafine flat canvas (PlaneGeometry) reacting to lights and flashlight
+            const photoMat = new THREE.MeshStandardMaterial({
+              map: texture,
+              roughness: 0.7,
+              metalness: 0.05
+            });
+            const photoMesh = new THREE.Mesh(
+              new THREE.PlaneGeometry(frameWidth, frameHeight),
+              photoMat
+            );
+            photoMesh.position.z = 0.007;
+            frameGroup.add(photoMesh);
+
+            // 2. Dark aging wooden/metallic thin border frame behind the photo (1.2cm thick, 2.5cm border)
+            const borderMat = new THREE.MeshStandardMaterial({
+              color: 0x1f1915,
+              roughness: 0.5,
+              metalness: 0.3
+            });
+            const borderWidth = 0.035;
+            const borderDepth = 0.012;
+
+            // Top & Bottom bars
+            const barH = new THREE.Mesh(new THREE.BoxGeometry(frameWidth + borderWidth * 2, borderWidth, borderDepth), borderMat);
+            barH.position.set(0, frameHeight / 2 + borderWidth / 2, 0);
+            const barB = barH.clone();
+            barB.position.y = -(frameHeight / 2 + borderWidth / 2);
+
+            // Left & Right bars
+            const barV = new THREE.Mesh(new THREE.BoxGeometry(borderWidth, frameHeight + borderWidth * 2, borderDepth), borderMat);
+            barV.position.set(-(frameWidth / 2 + borderWidth / 2), 0, 0);
+            const barR = barV.clone();
+            barR.position.x = (frameWidth / 2 + borderWidth / 2);
+
+            // Back backing plate
+            const backPlate = new THREE.Mesh(new THREE.BoxGeometry(frameWidth, frameHeight, 0.005), borderMat);
+            backPlate.position.z = -0.003;
+
+            frameGroup.add(barH, barB, barV, barR, backPlate);
+
+            // Spawn right in front of camera
+            const spawnDist = 2.0;
+            const forwardDir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+            frameGroup.position.copy(camera.position).addScaledVector(forwardDir, spawnDist);
+            frameGroup.rotation.y = player.rotation.y;
+
+            // Save reference and add to scene
+            frameGroup.userData = { width: frameWidth, height: frameHeight, scaleMultiplier: 1.0 };
+            scene.add(frameGroup);
+            placedFrames.push(frameGroup);
+            setActiveFrame(frameGroup);
+
+            // Reset input
+            fileInput.value = '';
+          });
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function setActiveFrame(frame) {
+      activeSelectedFrame = frame;
+      const editorPanel = document.getElementById('frame-editor-panel');
+      if (frame) {
+        editorPanel.classList.remove('hidden');
+      } else {
+        editorPanel.classList.add('hidden');
+      }
+    }
+
+    function snapFrameToWall() {
+      if (!activeSelectedFrame) return;
+
+      // Raycast forward from frame position to find nearest bunker wall
+      const raycaster = new THREE.Raycaster();
+      const origin = activeSelectedFrame.position.clone();
+      const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(activeSelectedFrame.quaternion);
+      raycaster.set(origin, forward);
+
+      // Gather wall meshes from scene
+      const intersectObjects = [];
+      scene.traverse((child) => {
+        if (child.isMesh && child !== activeSelectedFrame && child.geometry && child.geometry.type === 'BoxGeometry') {
+          intersectObjects.push(child);
+        }
+      });
+
+      const intersects = raycaster.intersectObjects(intersectObjects);
+      if (intersects.length > 0) {
+        const hit = intersects[0];
+        // Snap flush against wall face
+        activeSelectedFrame.position.copy(hit.point).addScaledVector(hit.face.normal, 0.015);
+        // Align orientation to wall normal
+        activeSelectedFrame.lookAt(activeSelectedFrame.position.clone().add(hit.face.normal));
+        activeSelectedFrame.rotateY(Math.PI); // Face room inward
+      } else {
+        // Fallback: Snap to nearest floor / wall bounds
+        activeSelectedFrame.position.z = Math.round(activeSelectedFrame.position.z / 4) * 4;
+      }
+    }
+
+    function scaleFrame(amount) {
+      if (!activeSelectedFrame) return;
+      let newScale = (activeSelectedFrame.userData.scaleMultiplier || 1.0) + amount;
+      newScale = Math.max(0.5, Math.min(2.5, newScale));
+      activeSelectedFrame.userData.scaleMultiplier = newScale;
+      activeSelectedFrame.scale.set(newScale, newScale, newScale);
+    }
+
+    function deleteCurrentFrame() {
+      if (!activeSelectedFrame) return;
+      scene.remove(activeSelectedFrame);
+      placedFrames = placedFrames.filter(f => f !== activeSelectedFrame);
+      setActiveFrame(null);
+    }
 
     // --- Actions ---
     function playerJump() {
@@ -794,7 +969,6 @@
         return;
       }
 
-      // Check distance to Floor 4 Exterior Door (Position on Floor 4 is around X:16, Z:0)
       if (player.currentFloor === 4) {
         const distToDoor = Math.hypot(camera.position.x - 16.0, camera.position.z - 0.0);
         if (distToDoor < 3.5) {
@@ -888,7 +1062,7 @@
       window.addEventListener('touchend', resetTouch);
       window.addEventListener('touchcancel', resetTouch);
 
-      // Virtual Joystick Implementation
+      // Virtual Joystick
       const joystickZone = document.getElementById('joystick-zone');
       const joystickKnob = document.getElementById('joystick-knob');
       let joyTouchId = null, joyCenterX = 0, joyCenterY = 0;
@@ -1003,7 +1177,7 @@
 
     function onWindowResize() {
       camera.aspect = window.innerWidth / window.innerHeight;
-      camera.updatePointerMatrix ? camera.updatePointerMatrix() : camera.updateProjectionMatrix();
+      camera.updateProjectionMatrix();
       renderer.setSize(window.innerWidth, window.innerHeight);
     }
 
@@ -1014,22 +1188,17 @@
       const delta = clock.getDelta();
       const elapsedTime = clock.getElapsedTime();
 
-      // Process Gamepad Input
       const gamepadMove = processGamepadInput(delta);
 
-      // Direct movement calculations
       let finalForward = Math.max(-1, Math.min(1, moveState.forward + joystickMoveState.forward + gamepadMove.forward));
       let finalRight = Math.max(-1, Math.min(1, moveState.right + joystickMoveState.right + gamepadMove.right));
 
-      // Crouch interpolation
       const targetHeight = player.isCrouching ? player.crouchHeight : player.standHeight;
       player.currentEyeHeight += (targetHeight - player.currentEyeHeight) * 10 * delta;
 
-      // Gravity & Jump Physics
       player.verticalVelocity += player.gravity * delta;
       player.position.y += player.verticalVelocity * delta;
 
-      // Detect Current Floor & Ground Level
       const currentFloorIdx = Math.min(NUM_FLOORS - 1, Math.max(0, Math.floor((-player.position.y + 2.5) / FLOOR_HEIGHT)));
       player.currentFloor = currentFloorIdx + 1;
       document.getElementById('floor-display').innerText = `PISO ${player.currentFloor}`;
@@ -1038,7 +1207,6 @@
       let isOnStairs = false;
       let stairRampY = baseGroundY;
 
-      // Accurate Stair Collision Ramp Detection
       for (let ramp of stairRamps) {
         if (camera.position.x >= ramp.minX && camera.position.x <= ramp.maxX) {
           const minZ = Math.min(ramp.startZ, ramp.endZ);
@@ -1070,10 +1238,8 @@
         player.isGrounded = true;
       }
 
-      // Camera View Rotation
       camera.quaternion.setFromEuler(player.rotation);
 
-      // Movement Speed
       let speed = player.speed;
       if (player.isCrouching) speed *= player.crouchSpeedMultiplier;
       else if (player.isSprinting) speed *= player.sprintMultiplier;
@@ -1086,7 +1252,6 @@
         moveVector.addScaledVector(forwardDir, finalForward).addScaledVector(rightDir, finalRight).normalize().multiplyScalar(actualSpeed);
       }
 
-      // Collision Detection with Solid Walls
       const nextPos = camera.position.clone().add(moveVector);
       nextPos.y = player.position.y + player.currentEyeHeight;
 
@@ -1110,14 +1275,12 @@
       }
       camera.position.y = nextPos.y;
 
-      // Bobbing Camera Motion
       if (canMove && (finalForward !== 0 || finalRight !== 0) && player.isGrounded) {
         const bobFreq = player.isSprinting ? 12 : (player.isCrouching ? 4 : 6);
         const bobAmp = player.isCrouching ? 0.015 : 0.03;
         camera.position.y += Math.sin(elapsedTime * bobFreq) * bobAmp;
       }
 
-      // Smooth Elevator Transport System
       const targetElevatorY = FLOOR_Y[elevatorState.targetFloor - 1];
       if (Math.abs(elevatorCar.position.y - targetElevatorY) > 0.05) {
         const dir = Math.sign(targetElevatorY - elevatorCar.position.y);
@@ -1132,15 +1295,13 @@
         elevatorState.isMoving = false;
       }
 
-      // Atmospheric Light Flickering
       for (let item of flickeringLights) {
         if (Math.random() < 0.02) {
-          const intensity = Math.random() < 0.3 ? 0.4 : item.baseIntensity;
+          const intensity = Math.random() < 0.3 ? 0.15 : item.baseIntensity;
           item.light.intensity = intensity;
         }
       }
 
-      // Battery Drain Management
       if (player.flashlightOn && player.battery > 0) {
         player.battery -= delta * 0.5;
         document.getElementById('battery-bar').style.width = `${Math.max(0, player.battery)}%`;
@@ -1150,49 +1311,18 @@
         }
       }
 
-      // Dynamic Sky background update when outside on Piso 4 terrace
       if (player.currentFloor === 4 && camera.position.x > 15 && exteriorDoorOpen) {
-        scene.background.set(0x87ceeb); // Clear bright blue sky
+        scene.background.set(0x87ceeb);
         if (scene.fog) scene.fog.color.set(0x87ceeb);
       } else {
-        scene.background.set(0x0c0f14); // Dark bunker atmosphere
-        if (scene.fog) scene.fog.color.set(0x0c0f14);
+        scene.background.set(0x050709);
+        if (scene.fog) scene.fog.color.set(0x050709);
       }
 
-      // Render Active Scene
       renderer.render(scene, camera);
     }
 
-    // Initialize on DOM Load
     window.addEventListener('DOMContentLoaded', init);
-
-    // --- Parche Quirúrgico: Limpieza y Prevención de Congelación en Iframe / Vista Previa ---
-    function safeUpdateIframePreview(iframeElement, newHtmlCode) {
-      if (!iframeElement) return;
-
-      // 1. Validar integridad del bloque HTML devuelto por la IA
-      const trimmedHtml = newHtmlCode ? newHtmlCode.trim() : '';
-      if (!trimmedHtml.endsWith('</html>')) {
-        console.warn('⚠️ Código incompleto por longitud: usa Parche Rápido');
-        alert('⚠️ Código incompleto por longitud: usa Parche Rápido');
-        return;
-      }
-
-      // 2. Limpiar srcdoc y forzar destrucción completa de contexto WebGL / Three.js anterior
-      iframeElement.removeAttribute('srcdoc');
-      iframeElement.src = 'about:blank';
-      
-      setTimeout(() => {
-        try {
-          if (iframeElement.contentWindow) {
-            iframeElement.contentWindow.location.reload();
-          }
-        } catch (e) {
-          // Ignorar restricciones de origen cruzado si las hubiera
-        }
-        iframeElement.srcdoc = trimmedHtml;
-      }, 50);
-    }
   </script>
 </body>
 </html>
